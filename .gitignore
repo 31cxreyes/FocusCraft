@@ -1,0 +1,43 @@
+# --- datos del juego: NUNCA versionar ---
+datos/
+versions/
+libraries/
+assets/
+natives/
+logs/
+saves/
+mods/*.jar
+resourcepacks/*.zip
+shaderpacks/*.zip
+
+# --- arte y referencias de terceros ---
+Referencias/
+ui/fondo.png
+ui/fondo.jpg
+ui/fondo.mp4
+ui/fondo.webm
+ui/fuentes/*.ttf
+ui/fuentes/*.otf
+
+# --- configuracion local del usuario ---
+perfiles.json
+config.local.json
+*.local.json
+
+# --- python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# --- sistema ---
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# --- credenciales y secretos ---
+*.token
+*.secret
+*.pem
+.env

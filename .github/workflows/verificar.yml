@@ -1,0 +1,36 @@
+name: verificar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pruebas:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Sintaxis de todo el codigo
+        shell: pwsh
+        run: |
+          $error.Clear()
+          python -c "import compileall,sys; sys.exit(0 if compileall.compile_dir('nucleo', quiet=1) and compileall.compile_dir('pruebas', quiet=1) and compileall.compile_file('lanzar_cli.py', quiet=1) else 1)"
+
+      - name: Pruebas del motor
+        shell: pwsh
+        run: python -m unittest discover -s pruebas -p "test_*.py" -v
+
+      - name: El repositorio no lleva archivos del juego
+        shell: pwsh
+        run: python herramientas/revisar-publicacion.py
