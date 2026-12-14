@@ -48,6 +48,7 @@ class Instancias:
                 self.contenido = json.loads(self.ruta.read_text(encoding="utf-8"))
                 self.contenido.setdefault("ajustes", {})
                 self.contenido.setdefault("instancias", {})
+                self.contenido["ajustes"].setdefault("cuenta", "offline")
                 self._reparar_destinos()
                 return
             except (json.JSONDecodeError, OSError):
@@ -143,6 +144,8 @@ class Instancias:
     def cambiar_ajustes(self, cambios: dict) -> dict:
         if "jugador" in cambios and _limpio(str(cambios["jugador"]), 16):
             self.ajustes["jugador"] = _limpio(str(cambios["jugador"]), 16)
+        if "cuenta" in cambios and str(cambios["cuenta"]) in ("offline", "microsoft"):
+            self.ajustes["cuenta"] = str(cambios["cuenta"])
         self._guardar()
         return self.ajustes
 
@@ -183,7 +186,7 @@ class Instancias:
         ident = _identificador(nombre, self.contenido["instancias"])
         self.contenido["instancias"][ident] = {
             "nombre": _limpio(nombre) or "Instancia",
-            "version": _limpio(version, 16) or "26.3",
+            "version": _limpio(version, 40) or "26.3",
             "ram": 6144,
             "ancho": 1280,
             "alto": 720,
@@ -203,8 +206,8 @@ class Instancias:
 
         if "nombre" in cambios and _limpio(str(cambios["nombre"])):
             instancia["nombre"] = _limpio(str(cambios["nombre"]))
-        if "version" in cambios and _limpio(str(cambios["version"]), 16):
-            instancia["version"] = _limpio(str(cambios["version"]), 16)
+        if "version" in cambios and _limpio(str(cambios["version"]), 40):
+            instancia["version"] = _limpio(str(cambios["version"]), 40)
         if "ram" in cambios:
             try:
                 instancia["ram"] = max(RAM_MIN, min(RAM_MAX, int(cambios["ram"])))

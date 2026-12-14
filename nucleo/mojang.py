@@ -144,8 +144,17 @@ class Version:
     def __init__(self, raiz: Path, ident: str):
         self.raiz = Path(raiz).resolve()
         self.ident = ident
+        self.heredado = self._padre(ident)
         self.datos = self._resolver(ident)
         self.java_mayor = self.datos.get("javaVersion", {}).get("majorVersion", 21)
+
+    def _padre(self, ident: str) -> str | None:
+        """Primer eslabon de herencia (Forge/Fabric apuntan a la vanilla)."""
+        try:
+            datos = self._leer(ident)
+        except FileNotFoundError:
+            return None
+        return datos.get("inheritsFrom")
 
     @classmethod
     def preparar(cls, raiz: Path, ident: str) -> "Version":
@@ -279,15 +288,23 @@ class Version:
             ruta = self.raiz / "libraries" / art["path"]
             if ruta.exists():
                 piezas.append(ruta)
-        piezas.append(self.carpeta / f"{self.ident}.jar")
+        propio = self.carpeta / f"{self.ident}.jar"
+        if propio.exists():
+            piezas.append(propio)
+        elif self.heredado:  # Forge/Fabric heredan el jar de la vanilla
+            piezas.append(self.raiz / "versions" / self.heredado / f"{self.heredado}.jar")
+        else:
+            piezas.append(propio)
         return piezas
 
     def argumentos(self, usuario: str, juego: Path, ram_mb: int = 4096,
                    ancho: int = 1280, alto: int = 720,
                    extra_jvm: list[str] | None = None,
                    mundo: str | None = None,
-                   servidor: str | None = None) -> tuple[list[str], list[str]]:
+                   servidor: str | None = None,
+                   sesion: dict | None = None) -> tuple[list[str], list[str]]:
         natives = self.carpeta / "natives"
+        juego = Path(juego).resolve()
 
         # funcionalidades opcionales que este launcher si activa
         rasgos: set[str] = set()
@@ -308,6 +325,8 @@ class Version:
             "game_directory": str(juego),
             "assets_root": str(self.raiz / "assets"),
             "assets_index_name": self.datos["assetIndex"]["id"],
+            "library_directory": str(self.raiz / "libraries"),
+            "classpath_separator": os.pathsep,
             "auth_uuid": uuid_offline(usuario),
             "auth_access_token": "0",
             "clientid": "0",
@@ -323,6 +342,15 @@ class Version:
             "quickPlayMultiplayer": servidor or "",
             "quickPlayRealms": "",
         }
+
+        # con cuenta de Microsoft manda el perfil, no el campo de texto
+        if sesion:
+            valores["auth_player_name"] = sesion.get("nombre") or usuario
+            valores["auth_uuid"] = sesion.get("uuid") or uuid_offline(usuario)
+            valores["auth_access_token"] = sesion.get("token") or "0"
+            valores["user_type"] = sesion.get("tipo") or "msa"
+            valores["clientid"] = sesion.get("clientid") or "0"
+            valores["auth_xuid"] = sesion.get("xuid") or "0"
 
         jvm: list[str] = [f"-Xmx{ram_mb}M", "-Xms512M"]
         jvm += ["-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=50"]
@@ -364,11 +392,13 @@ class Version:
     def lanzar(self, usuario: str, juego: Path, ram_mb: int = 4096,
                ancho: int = 1280, alto: int = 720, extra_jvm=None,
                mundo: str | None = None,
-               servidor: str | None = None) -> subprocess.Popen:
+               servidor: str | None = None,
+               sesion: dict | None = None) -> subprocess.Popen:
+        juego = Path(juego).resolve()
         juego.mkdir(parents=True, exist_ok=True)
         exe = self.ruta_java()
         jvm, juego_args = self.argumentos(usuario, juego, ram_mb, ancho, alto,
-                                              extra_jvm, mundo, servidor)
+                                              extra_jvm, mundo, servidor, sesion)
         orden = [str(exe)] + jvm + [self.datos["mainClass"]] + juego_args
         entorno = dict(os.environ, APPDATA=str(Path(os.environ.get("APPDATA", juego))))
 

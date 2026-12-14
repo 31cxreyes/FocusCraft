@@ -54,6 +54,7 @@
   <div class="pestanas" role="tablist">
     <button type="button" class="pestana activa" data-panel="mundos" role="tab">Mundos</button>
     <button type="button" class="pestana" data-panel="servidores" role="tab">Servidores</button>
+    <button type="button" class="pestana" data-panel="mods" role="tab">Mods</button>
     <button type="button" class="pestana" data-panel="ajustes" role="tab">Ajustes</button>
   </div>
 
@@ -83,7 +84,32 @@
     <div class="lista-tarjetas" id="lista-servidores"></div>
   </div>
 
+  <div class="vista" id="vista-mods">
+    <div class="vista-cabeza">
+      <span class="rotulo" id="mods-cuenta">Paquete</span>
+      <div class="vista-botones">
+        <button type="button" class="mini" id="mods-carpeta">Abrir mods</button>
+        <button type="button" class="mini" id="mods-instalar">Instalar paquete</button>
+      </div>
+    </div>
+    <p class="pista" id="mods-estado"></p>
+    <div class="lista-tarjetas" id="lista-mods"></div>
+    <p class="pista" id="mods-amigo"></p>
+  </div>
+
   <div class="vista" id="vista-ajustes">
+    <div class="campo">
+      <label for="cuenta-modo">Cuenta</label>
+      <select id="cuenta-modo">
+        <option value="offline">Nombre libre</option>
+        <option value="microsoft">Mi cuenta de Microsoft</option>
+      </select>
+      <div class="fila">
+        <span class="pista" id="cuenta-estado">sin cuenta conectada</span>
+        <button type="button" class="mini" id="cuenta-entrar">Entrar</button>
+      </div>
+      <p class="pista oculto" id="cuenta-codigo"></p>
+    </div>
     <div class="campo">
       <label for="ajuste-nombre">Nombre</label>
       <input id="ajuste-nombre" maxlength="30">

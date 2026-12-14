@@ -25,9 +25,10 @@ from urllib.parse import parse_qs, urlparse
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 
-from nucleo import catalogo, java, mundos, servidores
+from nucleo import catalogo, estado, java, mundos, servidores
+from nucleo import paquete as paquetes
+from nucleo.cuenta import Cuenta
 from nucleo.estado import Procesos, latido, modalidad
-from nucleo import estado
 from nucleo.instancias import Instancias
 from nucleo.mojang import Version
 
@@ -36,6 +37,7 @@ DATOS = RAIZ / "datos"
 
 instancias = Instancias(DATOS)
 procesos = Procesos()
+cuenta = Cuenta(DATOS)
 fases: dict[str, dict] = {}
 cerrojo = threading.Lock()
 
@@ -116,6 +118,14 @@ def _arrancar(ident: str) -> None:
 
         _fase(ident, "arrancando", "")
 
+        sesion = None
+        if instancias.ajustes.get("cuenta") == "microsoft":
+            sesion = cuenta.sesion()
+            if sesion is None:
+                _fase(ident, "falta-cuenta",
+                      cuenta.motivo or "vuelve a entrar con Microsoft")
+                return
+
         proceso = version.lanzar(
             instancias.ajustes.get("jugador", "Jugador"),
             instancias.juego(ident),
@@ -124,6 +134,7 @@ def _arrancar(ident: str) -> None:
             int(instancia.get("alto", 720)),
             mundo=valor if tipo == "mundo" else None,
             servidor=valor if tipo == "servidor" else None,
+            sesion=sesion,
         )
         procesos.guardar(ident, proceso)
         _fase(ident, "jugando", f"PID {proceso.pid}")
@@ -187,7 +198,12 @@ class Manejador(BaseHTTPRequestHandler):
                     "java": java.detectar(DATOS),
                     "instaladas": catalogo.instaladas(DATOS),
                     "ultimas": catalogo.ultimas(DATOS, 6),
+                    "cuenta": cuenta.resumen(),
                 })
+                return
+
+            if ruta == "/api/cuenta":
+                self._json(cuenta.resumen())
                 return
 
             if ruta == "/api/versiones":
@@ -203,6 +219,22 @@ class Manejador(BaseHTTPRequestHandler):
             if ruta == "/api/estado":
                 ident = (consulta.get("instancia") or [""])[0]
                 self._json({"fases": fases, "proceso": procesos.estado(ident) if ident else {}})
+                return
+
+            if ruta == "/api/paquete":
+                ident = (consulta.get("instancia") or [""])[0]
+                instancia = instancias.obtener(ident)
+                juego = instancias.juego(ident)
+                esperado = paquetes.forge.ident(paquetes.MC, paquetes.FORGE)
+                self._json({
+                    "ok": True,
+                    "paquete": paquetes.resumen(juego),
+                    "esperado": {"mc": paquetes.MC, "forge": esperado,
+                                 "java": paquetes.JAVA},
+                    "compatible": instancia["version"] == esperado,
+                    "instalado": paquetes.instalado(juego),
+                    "fase": fases.get(f"paquete-{ident}"),
+                })
                 return
 
             if ruta == "/api/mundos":
@@ -339,6 +371,39 @@ class Manejador(BaseHTTPRequestHandler):
 
         if ruta == "/api/ajustes":
             return {"ok": True, "ajustes": instancias.cambiar_ajustes(cuerpo)}
+
+        if ruta == "/api/cuenta/iniciar":
+            return {"ok": True, **cuenta.iniciar()}
+
+        if ruta == "/api/cuenta/salir":
+            cuenta.salir()
+            return {"ok": True, **cuenta.resumen()}
+
+        if ruta == "/api/paquete/instalar":
+            ident = str(cuerpo.get("instancia", ""))
+            instancia = instancias.obtener(ident)
+            esperado = paquetes.forge.ident(paquetes.MC, paquetes.FORGE)
+            if instancia["version"] != esperado:
+                return {"ok": False,
+                        "motivo": f"esta instancia no usa {esperado}"}
+            clave = f"paquete-{ident}"
+            if (fases.get(clave) or {}).get("fase") == "instalando":
+                return {"ok": False, "motivo": "el paquete ya se está instalando"}
+
+            def trabajo() -> None:
+                try:
+                    paquetes.instalar(
+                        DATOS, instancias.juego(ident),
+                        decir=lambda etapa, detalle="": _fase(
+                            clave, "instalando", f"{etapa} {detalle}".strip()))
+                    _fase(clave, "listo", "paquete completo")
+                except Exception as fallo:  # noqa: BLE001
+                    traceback.print_exc()
+                    _fase(clave, "error", f"{type(fallo).__name__}: {fallo}")
+
+            _fase(clave, "instalando", "iniciando")
+            threading.Thread(target=trabajo, daemon=True).start()
+            return {"ok": True, "instancia": ident}
 
         if ruta == "/api/java/instalar":
             mayor = int(cuerpo.get("mayor", 21))

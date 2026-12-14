@@ -302,3 +302,17 @@ body::after {
   .hero { left: 240px; right: 360px; }
   .panel { width: 360px; }
 }
+
+/* -------------------------------------------------------------------- mods */
+#lista-mods { margin-top: 10px; }
+.fila-mod {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px; padding: 7px 2px; border-bottom: 1px solid var(--humo);
+}
+.fila-mod-titulo { font-size: 11px; letter-spacing: 0.01em; }
+.fila-mod-meta {
+  font-family: var(--mono); font-size: 8px; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--gris);
+  text-align: right; white-space: nowrap;
+}
+#mods-amigo { margin-top: 10px; line-height: 1.6; }

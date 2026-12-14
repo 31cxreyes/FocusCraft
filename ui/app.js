@@ -14,6 +14,8 @@ const S = {
   sondeo: null,
   filtro: "",
   faltaJava: null,
+  cuenta: {},
+  paquete: null,
 };
 
 async function pedir(ruta) {
@@ -144,7 +146,7 @@ async function seleccionar(id) {
   pintarHero();
   pintarBoton("jugar", null);
   aviso("");
-  await Promise.all([cargarMundos(), cargarServidores()]);
+  await Promise.all([cargarMundos(), cargarServidores(), cargarPaquete()]);
   consultarEstado();
 }
 
@@ -224,6 +226,90 @@ function pintarMundos() {
   });
 }
 
+// ------------------------------------------------------------------- pack
+async function cargarPaquete() {
+  if (!S.activa) return;
+  try {
+    S.paquete = await pedir(`/api/paquete?instancia=${encodeURIComponent(S.activa.id)}`);
+  } catch { S.paquete = null; }
+  pintarPaquete();
+}
+
+function pintarPaquete() {
+  const d = S.paquete;
+  const caja = $("lista-mods");
+  const estado = $("mods-estado");
+  const boton = $("mods-instalar");
+  const amigo = $("mods-amigo");
+
+  if (!d) {
+    $("mods-cuenta").textContent = "Paquete";
+    estado.textContent = "sin datos";
+    caja.innerHTML = "";
+    boton.disabled = true;
+    amigo.textContent = "";
+    return;
+  }
+
+  const p = d.paquete || {};
+  const fase = d.fase || {};
+  const instalando = fase.fase === "instalando";
+  boton.disabled = instalando || !d.compatible;
+  boton.textContent = !d.compatible ? "No compatible"
+    : (d.instalado ? "Reinstalar" : "Instalar paquete");
+
+  $("mods-cuenta").textContent = d.instalado ? `${p.total} mods` : "sin instalar";
+
+  if (!d.compatible) {
+    estado.textContent = `esta instancia usa ${S.activa.version}; el paquete pide ${d.esperado.forge}`;
+  } else if (instalando) {
+    estado.textContent = `instalando · ${fase.detalle || "preparando"}`;
+  } else if (fase.fase === "error") {
+    estado.textContent = `falló · ${fase.detalle}`;
+  } else if (d.instalado) {
+    estado.textContent = `${p.nombre} · ${p.activos} activos · ${p.forja}`;
+  } else {
+    estado.textContent = `sin instalar · ${d.esperado.forge} · Java ${d.esperado.java}`;
+  }
+
+  amigo.textContent = d.instalado
+    ? "Tu amigo: misma instancia en FocusCraft (1.20.1 Forge) y pulsa Instalar paquete. Tú: crea el mundo, pulsa Esc, Abrir al LAN y comparte la dirección e4mc."
+    : "";
+
+  caja.innerHTML = "";
+  if (!d.instalado) return;
+  (p.mods || []).forEach((m) => {
+    const fila = document.createElement("div");
+    fila.className = "fila-mod";
+    const titulo = document.createElement("span");
+    titulo.className = "fila-mod-titulo";
+    titulo.textContent = m.titulo;
+    const meta = document.createElement("span");
+    meta.className = "fila-mod-meta";
+    meta.textContent = m.version;
+    fila.append(titulo, meta);
+    caja.appendChild(fila);
+  });
+}
+
+async function instalarPaquete() {
+  if (!S.activa || !S.paquete) return;
+  try {
+    await enviar("/api/paquete/instalar", { instancia: S.activa.id });
+    aviso("instalando paquete · puede tardar varios minutos");
+    for (let paso = 0; paso < 600; paso += 1) {
+      await new Promise((listo) => setTimeout(listo, 2000));
+      await cargarPaquete();
+      const fase = (S.paquete && S.paquete.fase) || {};
+      if (fase.fase === "listo") { aviso("paquete completo"); return; }
+      if (fase.fase === "error") { aviso(String(fase.detalle).toUpperCase(), true); return; }
+    }
+    aviso("el paquete tarda demasiado", true);
+  } catch (e) {
+    aviso(String(e.message).toUpperCase(), true);
+  }
+}
+
 // --------------------------------------------------------------- servidores
 function pintarServidores() {
   const caja = $("lista-servidores");
@@ -253,7 +339,7 @@ function pintarServidores() {
     t.querySelector('[data-a="conectar"]').addEventListener("click", async () => {
       try {
         const modo = await medirModo(s.ip);
-        if (modo === "premium") {
+        if (modo === "premium" && S.ajustes.cuenta !== "microsoft") {
           const actual = S.ajustes.jugador || "Jugador";
           aviso("ese nombre ya existe en Mojang · buscando uno libre", true);
           const libre = await nombreLibre(s.ip);
@@ -308,6 +394,61 @@ async function nombreLibre(ip) {
     const d = await pedir(`/api/servidor/nombre-libre?direccion=${encodeURIComponent(ip)}`);
     return d.nombre || "";
   } catch { return ""; }
+}
+
+// ------------------------------------------------------------------- cuenta
+let sondeoCuenta = null;
+
+function pintarCuenta(d) {
+  S.cuenta = d || { estado: "fuera" };
+  const estado = S.cuenta.estado || "fuera";
+  const perfil = S.cuenta.perfil || {};
+  const nodo = $("cuenta-estado");
+  const boton = $("cuenta-entrar");
+  const codigo = $("cuenta-codigo");
+  const modo = $("cuenta-modo");
+
+  modo.disabled = estado !== "listo";
+  modo.value = S.ajustes.cuenta === "microsoft" ? "microsoft" : "offline";
+
+  if (estado === "listo" && perfil.nombre) {
+    nodo.textContent = `conectada como ${perfil.nombre}`;
+    boton.textContent = "Salir";
+    codigo.classList.add("oculto");
+  } else if (estado === "esperando") {
+    nodo.textContent = "esperando confirmación…";
+    boton.textContent = "Cancelar";
+    codigo.classList.remove("oculto");
+    codigo.textContent = `código ${S.cuenta.codigo || "…"} · pega en ${S.cuenta.url || "microsoft.com/link"}`;
+  } else if (estado === "error") {
+    nodo.textContent = S.cuenta.motivo || "no se pudo entrar";
+    boton.textContent = "Reintentar";
+    codigo.classList.add("oculto");
+  } else {
+    nodo.textContent = S.cuenta.configurada === false
+      ? "falta el id de aplicación de Microsoft"
+      : "sin cuenta conectada";
+    boton.textContent = "Entrar";
+    codigo.classList.add("oculto");
+  }
+}
+
+async function mirarCuenta() {
+  try { pintarCuenta(await pedir("/api/cuenta")); } catch { /* sin motor */ }
+}
+
+function esperarCuenta() {
+  if (sondeoCuenta) return;
+  sondeoCuenta = setInterval(async () => {
+    try {
+      const d = await pedir("/api/cuenta");
+      pintarCuenta(d);
+      if (d.estado !== "esperando") {
+        clearInterval(sondeoCuenta);
+        sondeoCuenta = null;
+      }
+    } catch { /* sigue esperando */ }
+  }, 2000);
 }
 
 async function medirServidor(s, tarjeta) {
@@ -427,6 +568,14 @@ async function consultarEstado() {
       S.faltaJava = Number((fase.detalle || "").replace(/\D/g, "")) || 21;
       pintarBoton("instalar java", null);
       aviso(`hace falta Java ${S.faltaJava} · pulsa para bajarlo`, true);
+      pararSondeo();
+      return;
+    }
+
+    if (fase.fase === "falta-cuenta") {
+      S.faltaJava = null;
+      pintarBoton("jugar", null);
+      aviso(fase.detalle || "vuelve a entrar con Microsoft", true);
       pararSondeo();
       return;
     }
@@ -604,6 +753,34 @@ function conectarEventos() {
     $("ram-valor").textContent = `${(e.target.value / 1024).toFixed(1)} GB`;
   });
   $("ajuste-guardar").addEventListener("click", guardarAjustes);
+  $("mods-instalar").addEventListener("click", instalarPaquete);
+  $("mods-carpeta").addEventListener("click", async () => {
+    if (!S.activa) return;
+    try {
+      await enviar("/api/abrir", { instancia: S.activa.id, que: "mods" });
+    } catch (e) { aviso(String(e.message), true); }
+  });
+  $("cuenta-entrar").addEventListener("click", async () => {
+    const estado = S.cuenta && S.cuenta.estado;
+    if (estado === "listo" || estado === "esperando") {
+      try {
+        if (sondeoCuenta) { clearInterval(sondeoCuenta); sondeoCuenta = null; }
+        pintarCuenta(await enviar("/api/cuenta/salir", {}));
+      } catch (e) { aviso(String(e.message), true); }
+      return;
+    }
+    try {
+      const d = await enviar("/api/cuenta/iniciar", {});
+      pintarCuenta(d);
+      if (d.estado === "esperando") esperarCuenta();
+    } catch (e) { aviso(String(e.message), true); }
+  });
+  $("cuenta-modo").addEventListener("change", async () => {
+    try {
+      const d = await enviar("/api/ajustes", { cuenta: $("cuenta-modo").value });
+      S.ajustes = d.ajustes;
+    } catch (e) { aviso(String(e.message), true); }
+  });
   $("ajuste-version-buscar").addEventListener("click", async () => {
     const version = $("ajuste-version").value.trim();
     if (!version) return;
@@ -711,6 +888,8 @@ async function iniciar() {
     S.ajustes = d.ajustes || {};
     S.java = d.java || [];
     $("jugador-nombre").value = S.ajustes.jugador || "Jugador";
+    pintarCuenta(d.cuenta || { estado: "fuera" });
+    if (S.cuenta.estado === "esperando") esperarCuenta();
     pintarRail();
     const inicial = S.instancias.find((i) => i.id === S.ajustes.ultima) || S.instancias[0];
     if (inicial) await seleccionar(inicial.id);
