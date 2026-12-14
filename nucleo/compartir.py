@@ -40,8 +40,11 @@ Para el launcher OFICIAL de Minecraft:
 6. En Opciones de video sube la RAM: Perfil > Editar > Argumentos JVM
    y deja entre 4096M y 6144M segun tu equipo.
 
-7. Multijugador > Agregar servidor y pega la direccion que te pase
-   el host (termina en e4mc.link).
+7. Multijugador > Agregar servidor y pega esta direccion:
+      cried-opening.tun.ply.gg
+   Puerto: 25565 (el de por defecto).
+   Esa direccion es fija: no cambia aunque el host reinicie la PC.
+   Si el host no tiene el mundo prendido, el servidor figura offline.
 
 Aviso: usa el mismo nombre de jugador distinto al del host.
 Si el launcher es Prism, ATLauncher o Modrinth App, mejor importa
