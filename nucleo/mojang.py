@@ -79,7 +79,7 @@ def _sistema() -> dict:
     return {"name": "windows", "arch": arch, "version": "10.0"}
 
 
-def _cumple(regla: dict) -> bool:
+def _cumple(regla: dict, rasgos: set[str] | frozenset[str] = frozenset()) -> bool:
     os_r = regla.get("os")
     if os_r:
         mio = _sistema()
@@ -92,20 +92,21 @@ def _cumple(regla: dict) -> bool:
 
             if not re.match(os_r["version"], mio["version"]):
                 return False
-    rasgos = regla.get("features")
-    if rasgos:
-        # ninguna funcion opcional esta activa en este launcher
-        if any(rasgos.values()):
-            return False
+    funciones = regla.get("features")
+    if funciones:
+        # solo las que el launcher activa de verdad, como el arranque directo
+        for nombre, valor in funciones.items():
+            if bool(valor) != (nombre in rasgos):
+                return False
     return True
 
 
-def permitido(reglas: list | None) -> bool:
+def permitido(reglas: list | None, rasgos: set[str] | frozenset[str] = frozenset()) -> bool:
     if not reglas:
         return True
     vale = False
     for regla in reglas:
-        if _cumple(regla):
+        if _cumple(regla, rasgos):
             vale = regla.get("action") == "allow"
     return vale
 
@@ -258,20 +259,14 @@ class Version:
 
     # ---------------------------------------------------------------- arranque
     def ruta_java(self) -> Path:
-        for base in (self.raiz / "java", Path(os.environ.get("APPDATA", "")) / ".minecraft" / "java"):
-            if not base.exists():
-                continue
-            for exe in base.glob("*/bin/java.exe"):
-                texto = str(exe)
-                for marca in (f"jdk-{self.java_mayor}", f"jre-{self.java_mayor}", f"java-{self.java_mayor}"):
-                    if marca in texto:
-                        return exe
-            for exe in base.glob("*/bin/java.exe"):
-                return exe
-        encontrado = shutil.which("java")
-        if not encontrado:
-            raise FileNotFoundError("no encontre un Java utilizable")
-        return Path(encontrado)
+        from . import java as _java
+
+        elegido = _java.elegir(self.raiz, self.java_mayor)
+        if elegido:
+            return Path(elegido["ruta"])
+        raise FileNotFoundError(
+            f"no hay Java {self.java_mayor} instalado; se puede bajar desde el launcher"
+        )
 
     def classpath(self) -> list[Path]:
         piezas = []
@@ -289,11 +284,23 @@ class Version:
 
     def argumentos(self, usuario: str, juego: Path, ram_mb: int = 4096,
                    ancho: int = 1280, alto: int = 720,
-                   extra_jvm: list[str] | None = None) -> tuple[list[str], list[str]]:
+                   extra_jvm: list[str] | None = None,
+                   mundo: str | None = None,
+                   servidor: str | None = None) -> tuple[list[str], list[str]]:
         natives = self.carpeta / "natives"
+
+        # funcionalidades opcionales que este launcher si activa
+        rasgos: set[str] = set()
+        if mundo:
+            rasgos.add("is_quick_play_singleplayer")
+        if servidor:
+            rasgos.add("is_quick_play_multiplayer")
+        if rasgos:
+            rasgos.add("has_quick_plays_support")
+
         valores = {
             "natives_directory": str(natives),
-            "launcher_name": "LauncherMC",
+            "launcher_name": "FocusCraft",
             "launcher_version": "1.0",
             "classpath": os.pathsep.join(str(p) for p in self.classpath()),
             "auth_player_name": usuario,
@@ -311,6 +318,10 @@ class Version:
             "resolution_height": str(alto),
             "user_properties": "{}",
             "game_assets": str(self.raiz / "assets" / "virtual" / "legacy"),
+            "quickPlayPath": str(self.raiz / "logs" / "quickplay.log"),
+            "quickPlaySingleplayer": mundo or "",
+            "quickPlayMultiplayer": servidor or "",
+            "quickPlayRealms": "",
         }
 
         jvm: list[str] = [f"-Xmx{ram_mb}M", "-Xms512M"]
@@ -319,7 +330,7 @@ class Version:
         for arg in self.datos.get("arguments", {}).get("jvm", []):
             if isinstance(arg, str):
                 jvm.append(_rellenar(arg, valores))
-            elif permitido(arg.get("rules")):
+            elif permitido(arg.get("rules"), rasgos):
                 for trozo in _valores(arg):
                     jvm.append(_rellenar(trozo, valores))
         registro = self.datos.get("logging", {}).get("client", {}).get("argument")
@@ -331,12 +342,18 @@ class Version:
         if extra_jvm:
             jvm += extra_jvm
 
+        # los JSON viejos (1.12 y antes) no traen estos dos: se ponen aqui
+        if not any(t.startswith("-Djava.library.path=") for t in jvm):
+            jvm.append(f"-Djava.library.path={natives}")
+        if "-cp" not in jvm and "-classpath" not in jvm:
+            jvm += ["-cp", valores["classpath"]]
+
         juego_args: list[str] = []
         if self.datos.get("arguments", {}).get("game"):
             for arg in self.datos["arguments"]["game"]:
                 if isinstance(arg, str):
                     juego_args.append(_rellenar(arg, valores))
-                elif permitido(arg.get("rules")):
+                elif permitido(arg.get("rules"), rasgos):
                     for trozo in _valores(arg):
                         juego_args.append(_rellenar(trozo, valores))
         else:  # 1.12 y anteriores
@@ -345,13 +362,22 @@ class Version:
         return jvm, juego_args
 
     def lanzar(self, usuario: str, juego: Path, ram_mb: int = 4096,
-               ancho: int = 1280, alto: int = 720, extra_jvm=None) -> subprocess.Popen:
+               ancho: int = 1280, alto: int = 720, extra_jvm=None,
+               mundo: str | None = None,
+               servidor: str | None = None) -> subprocess.Popen:
         juego.mkdir(parents=True, exist_ok=True)
         exe = self.ruta_java()
-        jvm, juego_args = self.argumentos(usuario, juego, ram_mb, ancho, alto, extra_jvm)
+        jvm, juego_args = self.argumentos(usuario, juego, ram_mb, ancho, alto,
+                                              extra_jvm, mundo, servidor)
         orden = [str(exe)] + jvm + [self.datos["mainClass"]] + juego_args
         entorno = dict(os.environ, APPDATA=str(Path(os.environ.get("APPDATA", juego))))
-        return subprocess.Popen(orden, cwd=str(juego), env=entorno)
+
+        # todo lo que imprima el juego queda en la instancia, para poder mirar
+        registro = juego / "logs" / "arranque.log"
+        registro.parent.mkdir(parents=True, exist_ok=True)
+        with open(registro, "wb") as salida:
+            return subprocess.Popen(orden, cwd=str(juego), env=entorno,
+                                    stdout=salida, stderr=subprocess.STDOUT)
 
 
 def _rellenar(texto: str, valores: dict) -> str:

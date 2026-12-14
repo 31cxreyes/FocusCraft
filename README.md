@@ -1,7 +1,8 @@
 # FocusCraft
 
 Launcher de escritorio para Minecraft: Java Edition. Motor propio, sin
-dependencias externas, con perfiles por versión y soporte de mods y shaders.
+dependencias externas, pensado para que cualquiera instale la versión que
+quiera y juegue sin pelearse con carpetas.
 
 > **NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH
 > MOJANG OR MICROSOFT.**
@@ -10,30 +11,45 @@ dependencias externas, con perfiles por versión y soporte de mods y shaders.
 
 ## Qué hace
 
-- Descarga y arranca **cualquier versión publicada** de Minecraft: Java Edition
-  desde los servidores oficiales de Mojang.
-- Perfiles separados: una versión distinta por perfil, con su propia RAM,
-  carpeta de juego y mods.
-- Soporte de `inheritsFrom`, así que los cargadores (Fabric, Quilt) se resuelven
-  igual que una versión normal.
-- Interfaz personalizada: fondo, tipografía y estilo propios.
-- Latido real del servidor (Server List Ping): versión, protocolo, jugadores y
-  latencia en la barra inferior.
+- **Cualquier versión publicada**: lee el manifiesto oficial de Mojang y deja
+  elegir entre todas las estables y snapshots, con buscador. No hay versión
+  fija.
+- **Instancias separadas**: cada una tiene su versión, su RAM, su carpeta de
+  juego y sus mundos. Una instancia rota no toca a las demás.
+- **Java automático**: detecta los Java del equipo, elige el que pide cada
+  versión y, si falta, descarga un Temurin JRE de Adoptium dentro de `datos/`.
+- **Mundos**: lista los mundos reales de la instancia (leyendo `level.dat`),
+  abre su carpeta, hace respaldo `.zip`, duplica, borra a papelera e importa
+  un `.zip` desde el navegador.
+- **Servidores**: agrega y quita servidores de `servers.dat`, y mide el latido
+  real (Server List Ping) con versión, jugadores y latencia.
+- **Entrada directa**: al pulsar Jugar puede abrir el menú, entrar directo a un
+  mundo o conectar directo a un servidor, usando `--quickPlay*` de Mojang.
+- **Nombre de jugador** configurable, con UUID offline determinista.
+- **Interfaz propia**: ventana sin marco sobre Edge/WebView2, tipografía local,
+  fondo intercambiable.
 
 ## Qué no hace
 
 - No incluye ni redistribuye archivos del juego. Todo se descarga en el equipo
-  del usuario, desde los servidores oficiales.
+  del usuario desde los servidores oficiales de Mojang.
 - No incluye assets, texturas, sonidos, fuentes ni logotipos de Mojang.
 - No vende nada ni acepta pagos.
+- Esta build usa identidad offline. Sirve para un jugador y para servidores en
+  modo offline; entrar a servidores premium requiere la build con OAuth de
+  Microsoft (pendiente).
 
 ## Estado
 
 | Parte | Estado |
 |---|---|
-| Motor (versiones, descargas, arranque) | Funcionando |
-| Interfaz (ventana, perfiles, latido) | Funcionando |
-| Mods y shaders (Iris + Sodium) | Pendiente |
+| Motor: versiones, descargas, Java, arranque | Funcionando |
+| Instancias, mundos y servidores | Funcionando |
+| Interfaz (rail, hero, panel, modal) | Funcionando |
+| Fabric + Iris + Sodium | Pendiente |
+| Cuenta Microsoft (build pública) | Pendiente |
+
+Probado en este equipo: 26.3 (Java 25), 1.20.6 (Java 21) y 1.8.9 (Java 8).
 
 ## Cómo se abre
 
@@ -52,41 +68,67 @@ python servidor.py
 
 - Windows 10 u 11 (x86_64)
 - Python 3.12 o superior
+- Microsoft Edge con WebView2 (viene con Windows 11)
 - Una copia legítima del juego para jugar en servidores oficiales
 
 ## Uso
 
-```bat
-python lanzar_cli.py --listar
-python lanzar_cli.py --version 26.3 --user <tu_nombre> --check
-python lanzar_cli.py --version 26.3 --user <tu_nombre> --ram 4096
-```
+1. Crea una instancia con **+ Nueva instancia**, elige versión y nombre.
+2. Pulsa **Jugar**. La primera vez descarga esa versión y, si hace falta, su
+   Java. Las siguientes arranca en segundos.
+3. En el panel derecho están **Mundos**, **Servidores** y **Ajustes** de la
+   instancia activa.
+4. En **Ajustes** puedes cambiar versión, RAM, destino del botón Jugar y borrar
+   la instancia (va a `datos/papelera`).
 
-`--check` muestra el comando de arranque sin ejecutarlo.
+Atajos: `Enter` juega, `Esc` cierra el modal o la ventana.
 
 ## Estructura
 
 ```
-nucleo/mojang.py    manifiesto, descargas, reglas, classpath, arranque
-nucleo/perfiles.py  perfiles: versión, RAM, carpeta, servidor
-nucleo/estado.py    latido del servidor y procesos vivos
-servidor.py         API local en 127.0.0.1 y estáticos de ui/
-ventana.py          ventana de Edge en modo app, sin marco visible
-iniciar.bat         abre todo con doble clic
-lanzar_cli.py       prueba del motor desde consola
-ui/                 HTML, CSS y JS (fondo, tipografía, perfiles)
-ui/fuentes/         Marcellus, Manrope, JetBrains Mono (no se versionan)
-docs/               reglas de uso, arquitectura y hoja de ruta
-pruebas/            23 pruebas del motor, perfiles y protocolo
-herramientas/       revisión previa a publicar
-datos/              descargas y partidas (no se versiona)
+nucleo/mojang.py     manifiesto, descargas, reglas, classpath, arranque
+nucleo/catalogo.py   catálogo de versiones y Java que pide cada una
+nucleo/java.py       detección de JVMs y descarga de Temurin
+nucleo/instancias.py instancias y ajustes (migra perfiles.json)
+nucleo/mundos.py     listar, respaldar, duplicar, borrar e importar mundos
+nucleo/servidores.py leer y escribir servers.dat
+nucleo/nbt.py        lector/escritor NBT propio
+nucleo/estado.py     procesos vivos y latido de servidores
+servidor.py          API local en 127.0.0.1 y estáticos de ui/
+ventana.py           ventana de Edge en modo app, sin marco visible
+iniciar.bat          abre todo con doble clic
+lanzar_cli.py        prueba del motor desde consola
+ui/                  HTML, CSS y JS (rail, hero, panel, modal)
+ui/fuentes/          Marcellus, Manrope, JetBrains Mono (no se versionan)
+docs/                estilo, arquitectura, legal y hoja de ruta
+pruebas/             pruebas del motor, instancias y protocolo
+herramientas/        revisión previa a publicar
+datos/               descargas, Java, instancias y partidas (no se versiona)
 ```
 
-## Fondo
+## Pruebas
 
-La interfaz usa `ui/fondo.png` si existe y cae a un fondo de papel si no.
-No se versiona: es arte del usuario. `ui/fondo.mp4` también se detecta, pero
-la animación sutil (motas de tinta, pulso del servidor) ya la hace el CSS.
+```bat
+python -m unittest discover -s pruebas -p "test_*.py"
+```
+
+Motor y launcher usan solo la biblioteca estándar de Python. Las pruebas de
+NBT, instancias, mundos y servidores no necesitan internet.
+
+## Fondo y tipografías
+
+La interfaz usa `ui/fondo.png` si existe y cae a un fondo de papel si no. No se
+versiona: es arte del usuario. Las fuentes van en `ui/fuentes/` y tampoco se
+versionan; si faltan, el CSS cae a Times New Roman, Segoe UI y Consolas.
+
+## Antes de publicar
+
+- Sin archivos de Mojang en el repo.
+- Sin datos de usuario ni partidas.
+- Descargas siempre desde servidores oficiales o Adoptium.
+- Revisar `herramientas/revisar-publicacion.py`.
+
+Leé [docs/LEGAL.md](docs/LEGAL.md) antes de distribuir.
 
 ## Licencia
 
@@ -102,5 +144,4 @@ MIT. Ver [LICENSE](LICENSE).
 - [docs/HOJA-DE-RUTA.md](docs/HOJA-DE-RUTA.md) — qué está hecho y qué sigue.
 
 El código es propio. Minecraft es una marca de Mojang Studios / Microsoft.
-Este proyecto no está afiliado a ellos. Antes de publicar o distribuir, lee
-[docs/LEGAL.md](docs/LEGAL.md).
+Este proyecto no está afiliado a ellos.

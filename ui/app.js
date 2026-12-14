@@ -1,246 +1,682 @@
-// FocusCraft - interfaz. Habla con servidor.py por HTTP local.
+// FocusCraft - interfaz. Todo pasa por servidor.py.
 
 const $ = (id) => document.getElementById(id);
-const estadoUI = {
-  perfiles: [],
-  activo: null,
+const S = {
+  ajustes: {},
+  instancias: [],
+  activa: null,
+  mundos: [],
+  servidores: [],
+  versiones: [],
+  tipo: "release",
+  elegida: null,
   jugando: false,
   sondeo: null,
+  filtro: "",
+  faltaJava: null,
 };
 
-// ------------------------------------------------------------------ motas
-function sembrarTinta() {
-  const caja = $("tinta");
-  const cantidad = 14;
-  for (let i = 0; i < cantidad; i++) {
-    const mota = document.createElement("i");
-    const tam = 1 + Math.random() * 3.4;
-    mota.style.width = `${tam}px`;
-    mota.style.height = `${tam}px`;
-    mota.style.left = `${28 + Math.random() * 44}%`;
-    mota.style.top = `${52 + Math.random() * 34}%`;
-    mota.style.setProperty("--x", `${(Math.random() - 0.5) * 70}px`);
-    mota.style.animationDuration = `${9 + Math.random() * 11}s`;
-    mota.style.animationDelay = `${-Math.random() * 14}s`;
-    mota.style.opacity = `${0.18 + Math.random() * 0.3}`;
-    caja.appendChild(mota);
-  }
+async function pedir(ruta) {
+  const r = await fetch(ruta);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.motivo || d.error || `HTTP ${r.status}`);
+  return d;
 }
-
-// ------------------------------------------------------------------ API
-async function pedir(ruta, opciones) {
-  const respuesta = await fetch(ruta, opciones);
-  const datos = await respuesta.json().catch(() => ({}));
-  if (!respuesta.ok) throw new Error(datos.motivo || datos.error || `HTTP ${respuesta.status}`);
-  return datos;
-}
-
-function enviar(ruta, cuerpo) {
-  return pedir(ruta, {
+async function enviar(ruta, cuerpo) {
+  const r = await fetch(ruta, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(cuerpo || {}),
   });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.ok === false) throw new Error(d.motivo || `HTTP ${r.status}`);
+  return d;
 }
 
-// ------------------------------------------------------------------ pintura
-function javaDe(version) {
-  const mayor = parseInt(String(version).split(".")[0], 10);
-  if (mayor >= 26) return "jdk-25";
-  if (mayor >= 21) return "jdk-21";
-  if (mayor >= 17) return "jdk-17";
-  return "jdk-8";
+// ------------------------------------------------------------------ motas
+function sembrarTinta() {
+  for (let i = 0; i < 12; i++) {
+    const m = document.createElement("i");
+    const t = 1 + Math.random() * 3;
+    m.style.width = `${t}px`; m.style.height = `${t}px`;
+    m.style.left = `${32 + Math.random() * 36}%`;
+    m.style.top = `${56 + Math.random() * 30}%`;
+    m.style.setProperty("--x", `${(Math.random() - 0.5) * 60}px`);
+    m.style.animationDuration = `${10 + Math.random() * 10}s`;
+    m.style.animationDelay = `${-Math.random() * 12}s`;
+    $("tinta").appendChild(m);
+  }
 }
 
-function pintarPerfiles() {
-  const nav = $("perfiles");
-  nav.innerHTML = "";
-  estadoUI.perfiles.forEach((perfil) => {
-    const boton = document.createElement("button");
-    boton.type = "button";
-    boton.textContent = perfil.nombre;
-    boton.className = perfil.id === estadoUI.activo?.id ? "activo" : "";
-    boton.addEventListener("click", () => seleccionar(perfil.id));
-    nav.appendChild(boton);
-  });
-}
+// ------------------------------------------------------------------ rail
+function pintarRail() {
+  const caja = $("lista-instancias");
+  const aguja = S.filtro.toLowerCase();
+  caja.innerHTML = "";
 
-function pintarActivo() {
-  const perfil = estadoUI.activo;
-  if (!perfil) return;
-  $("titulo").textContent = perfil.nombre;
-  $("meta").textContent = `${perfil.version}  ·  ${perfil.servidor ? perfil.servidor : "local"}  ·  ${(perfil.ram / 1024).toFixed(1)} GB`;
-  $("barra-ram").textContent = `${(perfil.ram / 1024).toFixed(1)} GB`;
-  $("barra-java").textContent = javaDe(perfil.version);
-  $("barra-host").textContent = perfil.servidor || "sin servidor";
-  document.title = `${perfil.nombre} · FocusCraft`;
-  pintarPerfiles();
-}
+  const visibles = S.instancias.filter((i) =>
+    !aguja || i.nombre.toLowerCase().includes(aguja) || i.version.toLowerCase().includes(aguja));
 
-function pintarBoton(texto, modo) {
-  $("jugar-texto").textContent = texto;
-  const boton = $("jugar");
-  boton.classList.toggle("corriendo", modo === "corriendo");
-  boton.disabled = modo === "ocupado";
-}
-
-function aviso(texto, malo = false) {
-  const nodo = $("aviso");
-  nodo.textContent = texto || "";
-  nodo.classList.toggle("mal", Boolean(malo));
-}
-
-// ------------------------------------------------------------------ acciones
-function seleccionar(id) {
-  const perfil = estadoUI.perfiles.find((p) => p.id === id);
-  if (!perfil) return;
-  estadoUI.activo = perfil;
-  aviso("");
-  pintarActivo();
-  consultarEstado();
-  latirServidor();
-}
-
-async function jugar() {
-  const perfil = estadoUI.activo;
-  if (!perfil) return;
-
-  if (estadoUI.jugando) {
-    await enviar("/api/matar", { perfil: perfil.id }).catch(() => {});
-    aviso("cerrando");
+  if (!visibles.length) {
+    const vacio = document.createElement("p");
+    vacio.className = "pista";
+    vacio.textContent = S.instancias.length ? "sin coincidencias" : "todavía no hay instancias";
+    caja.appendChild(vacio);
     return;
   }
 
+  visibles.forEach((i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `item-instancia${S.activa && i.id === S.activa.id ? " activo" : ""}`;
+    const nombre = document.createElement("span");
+    nombre.className = "item-nombre";
+    nombre.textContent = i.nombre;
+    const meta = document.createElement("span");
+    meta.className = "item-meta";
+    meta.textContent = `${i.version} · ${(i.ram / 1024).toFixed(1)} GB`;
+    b.append(nombre, meta);
+    b.addEventListener("click", () => seleccionar(i.id));
+    caja.appendChild(b);
+  });
+}
+
+// ------------------------------------------------------------------ hero
+function destinoTexto(i) {
+  const d = i.destino || {};
+  if (d.tipo === "servidor" && d.valor) return `directo a ${d.valor}`;
+  if (d.tipo === "mundo" && d.valor) return `directo a ${d.valor}`;
+  return "abre el menú del juego";
+}
+
+function pintarHero() {
+  const i = S.activa;
+  if (!i) return;
+  $("hero-etiqueta").textContent = i.nota || "Instancia";
+  $("hero-titulo").textContent = i.nombre;
+  $("hero-meta").textContent = `${i.version}  ·  ${(i.ram / 1024).toFixed(1)} GB  ·  ${destinoTexto(i)}`;
+  $("ajuste-nombre").value = i.nombre;
+  $("ajuste-version").value = i.version;
+  $("ajuste-ram").value = i.ram;
+  $("ram-valor").textContent = `${(i.ram / 1024).toFixed(1)} GB`;
+  $("ajuste-destino").value = (i.destino || {}).tipo || "menu";
+  pintarValorDestino();
+  pintarJava();
+  document.title = `${i.nombre} · FocusCraft`;
+}
+
+function pintarJava() {
+  const i = S.activa;
+  if (!i) return;
+  const mayor = i.java ?? javaDe(i.version);
+  const exacto = (S.java || []).find((j) => j.mayor === mayor);
+  $("ajuste-java").textContent = exacto
+    ? `Java ${mayor} disponible · ${exacto.origen}`
+    : `Java ${mayor} no encontrado · se puede bajar aquí`;
+}
+
+// respaldo por si el motor no manda el campo; el motor manda.
+function javaDe(version) {
+  const n = String(version).match(/\d+(?:\.\d+)*/);
+  if (!n) return 21;
+  const partes = n[0].split(".").map(Number);
+  if (partes[0] >= 26) return 25;
+  if (partes[0] === 1) {
+    const menor = partes[1] || 0;
+    const parche = partes[2] || 0;
+    if (menor >= 21) return 21;
+    if (menor === 20 && parche >= 5) return 21;
+    if (menor >= 18) return 17;
+    if (menor === 17) return 16;
+    return 8;
+  }
+  return 21;
+}
+
+// ------------------------------------------------------------------ seleccion
+async function seleccionar(id) {
+  const i = S.instancias.find((x) => x.id === id);
+  if (!i) return;
+  S.activa = i;
+  S.jugando = false;
+  S.faltaJava = null;
+  pintarRail();
+  pintarHero();
+  pintarBoton("jugar", null);
+  aviso("");
+  await Promise.all([cargarMundos(), cargarServidores()]);
+  consultarEstado();
+}
+
+async function cargarMundos() {
+  if (!S.activa) return;
+  try {
+    const d = await pedir(`/api/mundos?instancia=${encodeURIComponent(S.activa.id)}`);
+    S.mundos = d.mundos || [];
+  } catch { S.mundos = []; }
+  pintarMundos();
+}
+
+async function cargarServidores() {
+  if (!S.activa) return;
+  try {
+    const d = await pedir(`/api/servidores?instancia=${encodeURIComponent(S.activa.id)}`);
+    S.servidores = d.servidores || [];
+  } catch { S.servidores = []; }
+  pintarServidores();
+}
+
+// ------------------------------------------------------------------ mundos
+function pintarMundos() {
+  const caja = $("lista-mundos");
+  caja.innerHTML = "";
+  $("mundos-cuenta").textContent = `${S.mundos.length} mundo${S.mundos.length === 1 ? "" : "s"}`;
+
+  if (!S.mundos.length) {
+    const p = document.createElement("p");
+    p.className = "pista";
+    p.textContent = "sin mundos todavía. Crea uno en el juego y aparecerá aquí.";
+    caja.appendChild(p);
+    return;
+  }
+
+  S.mundos.forEach((m) => {
+    const t = document.createElement("div");
+    t.className = "tarjeta";
+    t.innerHTML = `
+      <div class="tarjeta-nombre">${esc(m.nombre)}${m.roto ? " · dañado" : ""}</div>
+      <div class="tarjeta-meta">${esc(m.version || "sin versión")} · ${m.peso_mb} MB${m.jugado ? " · " + esc(m.jugado) : ""}${m.modo ? " · " + esc(m.modo) : ""}</div>
+      <div class="tarjeta-acciones">
+        <button data-a="jugar">Jugar directo</button>
+        <button data-a="carpeta">Carpeta</button>
+        <button data-a="respaldo">Respaldo</button>
+        <button data-a="duplicar">Duplicar</button>
+        <button data-a="borrar" class="peligro">Borrar</button>
+      </div>`;
+
+    const accion = async (que) => {
+      try {
+        if (que === "jugar") {
+          await enviar("/api/instancias/ajustar", {
+            id: S.activa.id, destino: { tipo: "mundo", valor: m.carpeta },
+          });
+          await recargarInstancias();
+          await jugar();
+        } else if (que === "carpeta") {
+          await enviar("/api/mundos/abrir", { instancia: S.activa.id, carpeta: m.carpeta });
+        } else if (que === "respaldo") {
+          const r = await enviar("/api/mundos/respaldar", { instancia: S.activa.id, carpeta: m.carpeta });
+          aviso(`respaldo listo: ${r.mb} MB`);
+        } else if (que === "duplicar") {
+          await enviar("/api/mundos/duplicar", { instancia: S.activa.id, carpeta: m.carpeta });
+          await cargarMundos();
+        } else if (que === "borrar") {
+          if (!confirm(`¿Mover "${m.nombre}" a la papelera?`)) return;
+          await enviar("/api/mundos/borrar", { instancia: S.activa.id, carpeta: m.carpeta });
+          await cargarMundos();
+        }
+      } catch (e) { aviso(String(e.message), true); }
+    };
+
+    t.querySelectorAll("button[data-a]").forEach((b) =>
+      b.addEventListener("click", () => accion(b.dataset.a)));
+    caja.appendChild(t);
+  });
+}
+
+// --------------------------------------------------------------- servidores
+function pintarServidores() {
+  const caja = $("lista-servidores");
+  caja.innerHTML = "";
+  $("servidores-cuenta").textContent =
+    `${S.servidores.length} servidor${S.servidores.length === 1 ? "" : "es"}`;
+
+  if (!S.servidores.length) {
+    const p = document.createElement("p");
+    p.className = "pista";
+    p.textContent = "sin servidores. Agrega uno y quedará guardado en esta instancia.";
+    caja.appendChild(p);
+    return;
+  }
+
+  S.servidores.forEach((s) => {
+    const t = document.createElement("div");
+    t.className = "tarjeta";
+    t.innerHTML = `
+      <div class="tarjeta-nombre"><i class="muerto"></i>${esc(s.nombre)}</div>
+      <div class="tarjeta-meta" data-latido>${esc(s.ip)}</div>
+      <div class="tarjeta-acciones">
+        <button data-a="conectar">Conectar</button>
+        <button data-a="borrar" class="peligro">Quitar</button>
+      </div>`;
+
+    t.querySelector('[data-a="conectar"]').addEventListener("click", async () => {
+      try {
+        await enviar("/api/instancias/ajustar", {
+          id: S.activa.id, destino: { tipo: "servidor", valor: s.ip },
+        });
+        await recargarInstancias();
+        await jugar();
+      } catch (e) { aviso(String(e.message), true); }
+    });
+
+    t.querySelector('[data-a="borrar"]').addEventListener("click", async () => {
+      try {
+        await enviar("/api/servidores/borrar", { instancia: S.activa.id, ip: s.ip });
+        await cargarServidores();
+      } catch (e) { aviso(String(e.message), true); }
+    });
+
+    caja.appendChild(t);
+    medirServidor(s, t);
+  });
+}
+
+async function medirServidor(s, tarjeta) {
+  const [host, puerto] = s.ip.split(":");
+  try {
+    const d = await pedir(`/api/servidor?host=${encodeURIComponent(host)}&puerto=${puerto || 25565}`);
+    const nodo = tarjeta.querySelector("[data-latido]");
+    const punto = tarjeta.querySelector("i");
+    if (d.online) {
+      punto.className = "vivo";
+      nodo.textContent = `${s.ip} · ${d.ms} ms · ${d.jugadores}/${d.maximo}`;
+    } else {
+      nodo.textContent = `${s.ip} · sin respuesta`;
+    }
+  } catch { /* se queda como está */ }
+}
+
+// ------------------------------------------------------------------ jugar
+function pintarBoton(texto, modo) {
+  $("jugar-texto").textContent = texto;
+  const b = $("jugar");
+  b.classList.toggle("corriendo", modo === "corriendo");
+  b.disabled = modo === "ocupado";
+}
+function aviso(texto, malo = false) {
+  $("aviso").textContent = texto || "";
+  $("aviso").classList.toggle("mal", Boolean(malo));
+}
+
+async function jugar() {
+  if (!S.activa) return;
+  if (S.jugando) {
+    await enviar("/api/matar", { instancia: S.activa.id }).catch(() => {});
+    aviso("cerrando");
+    return;
+  }
+  if (S.faltaJava) {
+    await instalarJava(S.faltaJava);
+    return;
+  }
   try {
     pintarBoton("preparando", "ocupado");
     aviso("revisando archivos");
-    await enviar("/api/jugar", { perfil: perfil.id });
-    estadoUI.jugando = true;
+    await enviar("/api/jugar", { instancia: S.activa.id });
+    S.jugando = true;
     arrancarSondeo();
-  } catch (fallo) {
+  } catch (e) {
     pintarBoton("jugar", null);
-    estadoUI.jugando = false;
-    aviso(String(fallo.message).toUpperCase(), true);
+    S.jugando = false;
+    aviso(String(e.message).toUpperCase(), true);
   }
 }
 
 function arrancarSondeo() {
-  if (estadoUI.sondeo) return;
-  estadoUI.sondeo = setInterval(consultarEstado, 1400);
+  if (S.sondeo) return;
+  S.sondeo = setInterval(consultarEstado, 1400);
+}
+
+async function instalarJava(mayor) {
+  try {
+    pintarBoton("instalando java", "ocupado");
+    aviso(`bajando Java ${mayor} · puede tardar unos minutos`);
+    await enviar("/api/java/instalar", { mayor });
+
+    for (let paso = 0; paso < 240; paso += 1) {
+      await new Promise((listo) => setTimeout(listo, 1500));
+      const d = await pedir(`/api/estado?instancia=${encodeURIComponent(S.activa.id)}`);
+      const fase = (d.fases || {})[`java-${mayor}`] || {};
+      if (fase.fase === "listo") {
+        S.faltaJava = null;
+        S.java = (await pedir("/api/java")).java || S.java;
+        aviso(`Java ${mayor} listo`);
+        pintarBoton("jugar", null);
+        await jugar();
+        return;
+      }
+      if (fase.fase === "error") throw new Error(fase.detalle || "no se pudo bajar Java");
+      if (paso % 6 === 5) aviso(`bajando Java ${mayor} · ${Math.round((paso + 1) * 1.5)} s`);
+    }
+    throw new Error("Java tardó demasiado");
+  } catch (e) {
+    pintarBoton("jugar", null);
+    aviso(String(e.message).toUpperCase(), true);
+  }
 }
 
 async function consultarEstado() {
-  const perfil = estadoUI.activo;
-  if (!perfil) return;
+  if (!S.activa) return;
   try {
-    const datos = await pedir(`/api/estado?perfil=${encodeURIComponent(perfil.id)}`);
-    const fase = datos.fases?.[perfil.id];
-    const proceso = datos.proceso || {};
+    const d = await pedir(`/api/estado?instancia=${encodeURIComponent(S.activa.id)}`);
+    const fase = (d.fases || {})[S.activa.id];
+    const proc = d.proceso || {};
 
-    if (proceso.corriendo) {
-      estadoUI.jugando = true;
+    if (proc.corriendo) {
+      S.jugando = true;
       pintarBoton("jugando · salir", "corriendo");
-      aviso(`PID ${proceso.pid}`, false);
+      aviso(`PID ${proc.pid}`);
+      return;
+    }
+    S.jugando = false;
+
+    if (!fase) { pintarBoton("jugar", null); return; }
+
+    const mapa = {
+      preparando: ["preparando", "ocupado"],
+      descargando: ["descargando", "ocupado"],
+      arrancando: ["arrancando", "ocupado"],
+      "falta-java": ["falta java", null],
+      jugando: ["jugando · salir", "corriendo"],
+    };
+
+    if (fase.fase === "falta-java") {
+      S.faltaJava = Number((fase.detalle || "").replace(/\D/g, "")) || 21;
+      pintarBoton("instalar java", null);
+      aviso(`hace falta Java ${S.faltaJava} · pulsa para bajarlo`, true);
+      pararSondeo();
       return;
     }
 
-    estadoUI.jugando = false;
-
-    if (!fase) {
-      pintarBoton("jugar", null);
-      aviso("");
-      return;
-    }
-
-    if (fase.fase === "preparando") {
-      pintarBoton("preparando", "ocupado");
-      aviso(fase.detalle || "revisando archivos");
-    } else if (fase.fase === "descargando") {
-      pintarBoton("descargando", "ocupado");
-      aviso(fase.detalle || "primera vez, tarda unos minutos");
-    } else if (fase.fase === "arrancando") {
-      pintarBoton("arrancando", "ocupado");
-      aviso("abriendo ventana del juego");
-    } else if (fase.fase === "jugando") {
-      pintarBoton("jugando · salir", "corriendo");
-      aviso(fase.detalle || "");
-    } else if (fase.fase === "error") {
+    if (fase.fase === "error") {
+      S.faltaJava = null;
       pintarBoton("jugar", null);
       aviso(fase.detalle, true);
-      estadoUI.jugando = false;
-      clearInterval(estadoUI.sondeo);
-      estadoUI.sondeo = null;
-    }
-  } catch {
-    /* el servidor local puede estar ocupado; se reintenta solo */
-  }
-}
-
-async function latirServidor() {
-  const perfil = estadoUI.activo;
-  if (!perfil) return;
-  const punto = $("punto");
-  const etiqueta = $("barra-servidor");
-
-  if (!perfil.servidor) {
-    punto.classList.remove("vivo");
-    etiqueta.textContent = "local";
-    return;
-  }
-
-  etiqueta.textContent = "consultando…";
-  try {
-    const datos = await pedir(
-      `/api/servidor?host=${encodeURIComponent(perfil.servidor)}&puerto=${perfil.puerto || 25565}`
-    );
-    if (datos.online) {
-      punto.classList.add("vivo");
-      etiqueta.textContent = `${datos.ms} ms · ${datos.jugadores}/${datos.maximo}`;
-      etiqueta.title = `protocolo ${datos.protocolo} · ${datos.version}`;
-    } else {
-      punto.classList.remove("vivo");
-      etiqueta.textContent = "sin respuesta";
-      etiqueta.title = datos.error || "";
-    }
-  } catch {
-    punto.classList.remove("vivo");
-    etiqueta.textContent = "sin respuesta";
-  }
-}
-
-function reloj() {
-  const ahora = new Date();
-  $("barra-hora").textContent = ahora.toLocaleTimeString("es", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-// ------------------------------------------------------------------ arranque
-async function iniciar() {
-  sembrarTinta();
-  reloj();
-  setInterval(reloj, 20000);
-  setInterval(latirServidor, 30000);
-  $("jugar").addEventListener("click", jugar);
-
-  try {
-    const datos = await pedir("/api/perfiles");
-    estadoUI.perfiles = datos.perfiles || [];
-    if (!estadoUI.perfiles.length) {
-      aviso("no hay perfiles", true);
+      pararSondeo();
       return;
     }
-    seleccionar(estadoUI.perfiles[0].id);
-  } catch (fallo) {
-    aviso("sin conexion con el motor", true);
-    console.error(fallo);
-  }
 
-  document.addEventListener("keydown", (evento) => {
-    if (evento.key === "Enter" && !$("jugar").disabled) jugar();
-    if (evento.key === "Escape") window.close();
+    S.faltaJava = null;
+
+    const [texto, modo] = mapa[fase.fase] || ["jugar", null];
+    pintarBoton(texto, modo);
+    aviso(fase.detalle || "");
+  } catch { /* el servidor local está ocupado */ }
+}
+
+function pararSondeo() {
+  if (S.sondeo) { clearInterval(S.sondeo); S.sondeo = null; }
+}
+
+async function recargarInstancias() {
+  const d = await pedir("/api/inicio");
+  S.instancias = d.instancias || [];
+  S.ajustes = d.ajustes || {};
+  S.java = d.java || [];
+  S.activa = S.instancias.find((i) => S.activa && i.id === S.activa.id) || S.instancias[0] || null;
+  pintarRail();
+}
+
+// ------------------------------------------------------------------ ajustes
+function pintarValorDestino() {
+  const tipo = $("ajuste-destino").value;
+  const sel = $("ajuste-valor");
+  sel.innerHTML = "";
+  const opciones = tipo === "mundo"
+    ? S.mundos.map((m) => [m.carpeta, m.nombre])
+    : tipo === "servidor"
+      ? S.servidores.map((s) => [s.ip, `${s.nombre} · ${s.ip}`])
+      : [];
+  if (!opciones.length) {
+    const o = document.createElement("option");
+    o.value = "";
+    o.textContent = tipo === "menu" ? "menú del juego" : "no hay opciones todavía";
+    sel.appendChild(o);
+  }
+  opciones.forEach(([valor, texto]) => {
+    const o = document.createElement("option");
+    o.value = valor; o.textContent = texto;
+    sel.appendChild(o);
   });
+  const actual = (S.activa?.destino || {}).valor;
+  if (actual && opciones.some(([v]) => v === actual)) sel.value = actual;
+}
+
+async function guardarAjustes() {
+  if (!S.activa) return;
+  try {
+    const destino = {
+      tipo: $("ajuste-destino").value,
+      valor: $("ajuste-valor").value || "",
+    };
+    const d = await enviar("/api/instancias/ajustar", {
+      id: S.activa.id,
+      nombre: $("ajuste-nombre").value,
+      version: $("ajuste-version").value,
+      ram: Number($("ajuste-ram").value),
+      destino,
+    });
+    S.activa = d.instancia;
+    S.instancias = S.instancias.map((i) => (i.id === d.instancia.id ? d.instancia : i));
+    pintarRail(); pintarHero();
+    aviso("guardado");
+    await cargarMundos();
+  } catch (e) { aviso(String(e.message), true); }
+}
+
+// ------------------------------------------------------------------ modal
+function abrirModal() {
+  $("modal-nueva").hidden = false;
+  $("nueva-nombre").value = "";
+  $("nueva-buscar").value = "";
+  S.elegida = null;
+  $("nueva-crear").disabled = true;
+  cargarVersiones();
+  setTimeout(() => $("nueva-nombre").focus(), 50);
+}
+
+async function cargarVersiones() {
+  const buscar = $("nueva-buscar").value.trim();
+  try {
+    const d = await pedir(`/api/versiones?tipo=${S.tipo}&buscar=${encodeURIComponent(buscar)}`);
+    S.versiones = (d.versiones || []).slice(0, 120);
+  } catch { S.versiones = []; }
+  pintarVersiones();
+}
+
+function pintarVersiones() {
+  const caja = $("lista-versiones");
+  caja.innerHTML = "";
+  S.versiones.forEach((v) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `version${S.elegida === v.id ? " elegida" : ""}`;
+    b.innerHTML = `<span class="version-id">${esc(v.id)}</span>
+      <span class="version-meta">${v.fecha} · Java ${v.java}</span>`;
+    b.addEventListener("click", () => {
+      S.elegida = v.id;
+      pintarVersiones();
+      $("nueva-java").textContent = `Java ${v.java}`;
+      $("nueva-crear").disabled = false;
+      if (!$("nueva-nombre").value) $("nueva-nombre").value = `Minecraft ${v.id}`;
+    });
+    caja.appendChild(b);
+  });
+}
+
+async function crearInstancia() {
+  if (!S.elegida) return;
+  try {
+    const d = await enviar("/api/instancias/crear", {
+      nombre: $("nueva-nombre").value || `Minecraft ${S.elegida}`,
+      version: S.elegida,
+    });
+    $("modal-nueva").hidden = true;
+    await recargarInstancias();
+    await seleccionar(d.instancia.id);
+  } catch (e) { aviso(String(e.message), true); }
+}
+
+function esc(texto) {
+  return String(texto ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// ------------------------------------------------------------------ eventos
+function conectarEventos() {
+  $("jugar").addEventListener("click", jugar);
+  $("nueva").addEventListener("click", abrirModal);
+  $("modal-cerrar").addEventListener("click", () => { $("modal-nueva").hidden = true; });
+  $("modal-nueva").addEventListener("click", (e) => {
+    if (e.target === $("modal-nueva")) $("modal-nueva").hidden = true;
+  });
+  $("nueva-crear").addEventListener("click", crearInstancia);
+  $("nueva-tipo").addEventListener("click", () => {
+    S.tipo = S.tipo === "release" ? "snapshot" : "release";
+    $("nueva-tipo").textContent = S.tipo === "release" ? "Solo estables" : "Con snapshots";
+    cargarVersiones();
+  });
+
+  let espera;
+  $("nueva-buscar").addEventListener("input", () => {
+    clearTimeout(espera);
+    espera = setTimeout(cargarVersiones, 250);
+  });
+  $("buscar").addEventListener("input", (e) => {
+    S.filtro = e.target.value;
+    pintarRail();
+  });
+
+  document.querySelectorAll(".pestana").forEach((p) => {
+    p.addEventListener("click", () => {
+      document.querySelectorAll(".pestana").forEach((x) => x.classList.remove("activa"));
+      document.querySelectorAll(".vista").forEach((v) => v.classList.remove("activa"));
+      p.classList.add("activa");
+      $(`vista-${p.dataset.panel}`).classList.add("activa");
+    });
+  });
+
+  $("ajuste-destino").addEventListener("change", pintarValorDestino);
+  $("ajuste-ram").addEventListener("input", (e) => {
+    $("ram-valor").textContent = `${(e.target.value / 1024).toFixed(1)} GB`;
+  });
+  $("ajuste-guardar").addEventListener("click", guardarAjustes);
+  $("ajuste-version-buscar").addEventListener("click", async () => {
+    const version = $("ajuste-version").value.trim();
+    if (!version) return;
+    try {
+      const d = await pedir(`/api/versiones?buscar=${encodeURIComponent(version)}`);
+      const exacta = (d.versiones || []).find((v) => v.id === version);
+      aviso(exacta ? `versión válida · Java ${exacta.java}` : "esa versión no existe", !exacta);
+    } catch (e) { aviso(String(e.message), true); }
+  });
+  $("ajuste-borrar").addEventListener("click", async () => {
+    if (!S.activa || !confirm(`¿Eliminar "${S.activa.nombre}"? La carpeta va a la papelera.`)) return;
+    try {
+      await enviar("/api/instancias/borrar", { id: S.activa.id });
+      S.activa = null;
+      await recargarInstancias();
+      if (S.instancias.length) await seleccionar(S.instancias[0].id);
+      else { $("hero-titulo").textContent = "—"; aviso("crea una instancia para empezar"); }
+    } catch (e) { aviso(String(e.message), true); }
+  });
+
+  document.querySelectorAll("[data-accion]").forEach((b) => {
+    b.addEventListener("click", async () => {
+      if (!S.activa) return;
+      const que = b.dataset.accion;
+      try {
+        if (que === "abrir-juego") await enviar("/api/abrir", { instancia: S.activa.id, que: "juego" });
+        if (que === "abrir-mundos") await enviar("/api/abrir", { instancia: S.activa.id, que: "mundos" });
+        if (que === "editar") document.querySelector('[data-panel="ajustes"]').click();
+      } catch (e) { aviso(String(e.message), true); }
+    });
+  });
+
+  $("servidor-nuevo").addEventListener("click", () => $("form-servidor").classList.toggle("oculto"));
+  $("form-servidor").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await enviar("/api/servidores/agregar", {
+        instancia: S.activa.id,
+        nombre: $("servidor-nombre").value,
+        ip: $("servidor-ip").value,
+      });
+      $("servidor-nombre").value = "";
+      $("servidor-ip").value = "";
+      $("form-servidor").classList.add("oculto");
+      await cargarServidores();
+    } catch (err) { aviso(String(err.message), true); }
+  });
+
+  $("mundo-importar").addEventListener("click", () => $("archivo-mundo").click());
+  $("archivo-mundo").addEventListener("change", async (e) => {
+    const archivo = e.target.files && e.target.files[0];
+    if (!archivo || !S.activa) return;
+    try {
+      aviso("importando mundo…");
+      const r = await fetch(
+        `/api/mundos/subir?instancia=${encodeURIComponent(S.activa.id)}`,
+        { method: "POST", headers: { "Content-Type": "application/zip" }, body: archivo },
+      );
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.ok === false) throw new Error(d.motivo || `HTTP ${r.status}`);
+      aviso(`mundo importado: ${(d.mundo || {}).nombre || "listo"}`);
+      await cargarMundos();
+    } catch (err) {
+      aviso(String(err.message).toUpperCase(), true);
+    } finally {
+      e.target.value = "";
+    }
+  });
+
+  $("mundo-nuevo").addEventListener("click", async () => {
+    if (!S.activa) return;
+    try {
+      await enviar("/api/instancias/ajustar", { id: S.activa.id, destino: { tipo: "menu", valor: "" } });
+      await recargarInstancias();
+      aviso("crea el mundo en el juego y aparecerá aquí");
+      await jugar();
+    } catch (e) { aviso(String(e.message), true); }
+  });
+
+  const nombre = $("jugador-nombre");
+  nombre.addEventListener("change", async () => {
+    try {
+      const d = await enviar("/api/ajustes", { jugador: nombre.value });
+      S.ajustes = d.ajustes;
+      nombre.value = d.ajustes.jugador;
+    } catch (e) { aviso(String(e.message), true); }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (!$("modal-nueva").hidden) $("modal-nueva").hidden = true;
+      else window.close();
+    }
+    if (e.key === "Enter" && !$("jugar").disabled) jugar();
+  });
+}
+
+// ------------------------------------------------------------------ inicio
+async function iniciar() {
+  sembrarTinta();
+  conectarEventos();
+  try {
+    const d = await pedir("/api/inicio");
+    S.instancias = d.instancias || [];
+    S.ajustes = d.ajustes || {};
+    S.java = d.java || [];
+    $("jugador-nombre").value = S.ajustes.jugador || "Jugador";
+    pintarRail();
+    const inicial = S.instancias.find((i) => i.id === S.ajustes.ultima) || S.instancias[0];
+    if (inicial) await seleccionar(inicial.id);
+    else abrirModal();
+  } catch (e) {
+    aviso("sin conexión con el motor", true);
+    console.error(e);
+  }
 }
 
 iniciar();

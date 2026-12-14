@@ -2,52 +2,75 @@
 
 ## Hecho
 
-- [x] Motor de versiones: manifiesto, descarga paralela, verificación SHA-1.
+### Motor
+- [x] Manifiesto de Mojang, descarga paralela y verificación SHA-1.
 - [x] Resolución de `inheritsFrom` (base para Fabric y Quilt).
 - [x] Reglas de librerías por sistema operativo y arquitectura.
 - [x] Assets por hash, extracción de nativos, configuración de registro.
-- [x] Selección de Java según la versión pedida.
-- [x] Argumentos JVM y de juego completos, incluido el formato antiguo
-      (`minecraftArguments`).
+- [x] Argumentos JVM y de juego modernos y formato antiguo
+      (`minecraftArguments`, `-cp` y `java.library.path` añadidos).
 - [x] UUID offline determinista.
-- [x] Arranque verificado: Minecraft 26.3, RTX 4050, OpenGL, audio.
+- [x] Arranque verificado: 26.3 (Java 25), 1.20.6 (Java 21), 1.8.9 (Java 8).
+
+### Catálogo y Java
+- [x] Catálogo completo de releases y snapshots, con buscador.
+- [x] Manifiesto cacheado 6 h y respaldo sin internet.
+- [x] Versión → Java mayor (8, 16, 17, 21, 25).
+- [x] Detección de todos los JVM del equipo, con caché por fecha.
+- [x] Descarga de Temurin JRE desde Adoptium a `datos/java`.
+- [x] Botón "Instalar Java" en la interfaz cuando falta.
+
+### Instancias
+- [x] `instancias.json` con ajustes e instancias por versión.
+- [x] Crear, ajustar y borrar (a papelera).
+- [x] Migración automática desde `perfiles.json`.
+- [x] RAM, ancho, alto, nota y destino por instancia.
+- [x] Rutas aisladas: `datos/instancias/<id>/juego`.
+
+### Mundos y servidores
+- [x] Lector/escritor NBT propio (`level.dat`, `servers.dat`).
+- [x] Listar mundos con nombre, versión, modo, peso y última partida.
+- [x] Abrir carpeta, respaldar `.zip`, duplicar, borrar a papelera.
+- [x] Importar `.zip` subiéndolo desde la interfaz.
+- [x] Agregar y quitar servidores.
+- [x] Latido real: versión, protocolo, jugadores, latencia.
+
+### Interfaz
+- [x] Ventana 1280x760 sobre Edge en modo aplicación, centrada.
+- [x] Barra de título pintada del mismo color que la app.
+- [x] Barra superior con marca y nombre de jugador.
+- [x] Rail de instancias con filtro y botón de nueva instancia.
+- [x] Hero central: nombre, versión, RAM y destino.
+- [x] Panel derecho con Mundos, Servidores y Ajustes.
+- [x] Modal de nueva instancia con catálogo y búsqueda.
+- [x] Botón Jugar con estados: preparando, descargando, arrancando,
+      instalando Java, jugando, error.
+- [x] Entrada directa a mundo o servidor (`--quickPlay*`).
+- [x] Motas de tinta en CSS y fondo de papel de respaldo.
+- [x] Tipografía local: Marcellus, Manrope, JetBrains Mono.
+- [x] `iniciar.bat` para abrir con doble clic.
 
 ## Siguiente
 
-### Parte 2 — Interfaz (hecha)
-- [x] Ventana 1280x760 sobre Edge en modo aplicación, centrada.
-- [x] Barra de título pintada del mismo color que la app.
-- [x] Fondo por capas: `ui/fondo.png` con degradado de respaldo.
-- [x] Panel central: perfil activo, versión, servidor, RAM.
-- [x] Pestañas de perfiles con subrayado animado.
-- [x] Tipografía local: Marcellus, Manrope, JetBrains Mono.
-- [x] Barra inferior: RAM, Java, latido real del servidor, jugadores, hora.
-- [x] Botón Jugar con estados: preparando, descargando, arrancando, jugando, error.
-- [x] Motas de tinta en CSS y anillo del eclipse como motivo.
-- [x] API local: `/api/perfiles`, `/api/estado`, `/api/servidor`, `/api/jugar`,
-      `/api/matar`, `/api/ajustar`, `/api/borrar`.
-- [x] `iniciar.bat` para abrir con doble clic.
-
-### Parte 3 — Perfiles
-- [x] `perfiles.json` con nombre, versión, RAM, carpeta, servidor.
-- [x] Crear, ajustar y borrar desde la API.
-- [x] Latido del servidor cada 30 s, con protocolo y jugadores.
-- [ ] Selector de versión con las publicadas por Mojang, desde la interfaz.
-- [ ] Duplicar perfil y editar RAM con deslizador.
-
-### Parte 4 — Mods y shaders
-- [ ] Instalación de Fabric por perfil.
+### Mods y shaders
+- [ ] Instalación de Fabric por instancia.
 - [ ] Descarga de mods desde Modrinth por proyecto y versión.
-- [ ] Iris + Sodium para el perfil con shaders.
+- [ ] Iris + Sodium como paquete opcional.
 - [ ] Gestor de shaderpacks con presets de calidad.
 
-### Parte 5 — Cuenta
+### Cuenta
 - [ ] Inicio de sesión de Microsoft por código de dispositivo.
 - [ ] Renovación de token y perfil asociado.
-- [ ] Modo local separado, para uso personal.
+- [ ] Build privada offline separada de la pública.
 
-### Parte 6 — Publicación
+### Publicación
 - [ ] Build público sin modo local documentado.
 - [ ] Instalador con icono propio.
-- [ ] README con descargo y capturas sin contenido de terceros.
+- [ ] Capturas y README final sin contenido de terceros.
 - [ ] Revisión del historial de git antes de abrir el repo.
+- [ ] Repo privado en GitHub y primer push.
+
+### Extra
+- [ ] Crear mundo desde el launcher (sin abrir el juego).
+- [ ] Presets de RAM por versión (1.8.9 pide menos que 26.x).
+- [ ] Copia de seguridad automática antes de actualizar una instancia.

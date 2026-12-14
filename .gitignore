@@ -41,3 +41,7 @@ desktop.ini
 *.secret
 *.pem
 .env
+# --- temporales de pruebas ---
+/_*.log
+/_*.out
+/_*.png

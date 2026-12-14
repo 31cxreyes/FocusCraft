@@ -3,65 +3,117 @@
 ## Capas
 
 ```
-┌──────────────────────────────────────────────────────────┐
-│  ui/  HTML + CSS + JS  (WebView2, ventana sin marco)      │
-│  paneles, perfiles, latido del servidor                   │
-└───────────────▲──────────────────────────┬───────────────┘
-                │ HTTP local (127.0.0.1)   │
-┌───────────────┴──────────────────────────▼───────────────┐
-│  servidor.py  API mínima: /perfiles /estado /jugar        │
-└───────────────▲──────────────────────────┬───────────────┘
-                │                          │
-┌───────────────┴──────────────────────────▼───────────────┐
-│  nucleo/  mojang.py      versiones, descargas, arranque   │
-│          perfiles.py     perfiles y ajustes por perfil    │
-│          mods.py         Fabric, Iris, shaderpacks        │
-│          estado.py       procesos vivos, latido servidor  │
-└──────────────────────────────────────────────────────────┘
++-----------------------------------------------------------+
+|  ui/  HTML + CSS + JS   (Edge en modo app / WebView2)     |
+|  barra, rail de instancias, hero, panel, modal             |
++---------------------------+-------------------------------+
+                            | HTTP en 127.0.0.1
++---------------------------v-------------------------------+
+|  servidor.py   API local y archivos estáticos de ui/      |
+|  /api/inicio /versiones /java /estado /mundos /servidores |
+|  /api/jugar /matar /instancias /ajustes /abrir            |
++---------------------------+-------------------------------+
+                            |
++---------------------------v-------------------------------+
+|  nucleo/                                                  |
+|    mojang.py     versiones, descargas, argumentos, launch |
+|    catalogo.py   manifiesto de Mojang y Java por versión   |
+|    java.py       JVMs del equipo y descarga de Temurin     |
+|    instancias.py instancias, ajustes y migración           |
+|    mundos.py     listar, respaldar, duplicar, importar     |
+|    servidores.py servers.dat                              |
+|    nbt.py        lector/escritor NBT                      |
+|    estado.py     procesos vivos y Server List Ping         |
++-----------------------------------------------------------+
 ```
 
 ## Por qué WebView2 y no Tkinter
 
-- El estilo se escribe en CSS: fondo, tipografía, desenfoques, animaciones.
+- El estilo se escribe en CSS: fondo, tipografía, animaciones, estados.
 - Se puede cambiar el diseño sin tocar Python.
 - WebView2 viene con Windows 11; no hay dependencia que instalar.
-- La ventana se dibuja sin marco de Windows (`--app=` de Edge o WebView2
-  nativo), así que la interfaz ocupa toda la ventana.
+- La ventana se abre con `msedge --app=`, sin barra de navegador, y
+  `ventana.py` pinta la barra de título con DWM.
 
 ## Flujo de arranque
 
 ```
-1. ui pide /perfiles          -> lista con version, RAM, estado
-2. usuario pulsa Jugar        -> POST /jugar {perfil}
-3. servidor llama nucleo      -> instalar() si falta algo
-4. nucleo arma el comando     -> jvm + mainClass + argumentos
-5. subprocess.Popen           -> juego aparte, la interfaz no se bloquea
-6. /estado consulta el PID    -> botón cambia a "Jugando"
+1. ui pide /api/inicio       -> ajustes, instancias, Java, últimas versiones
+2. usuario elige instancia    -> /api/mundos y /api/servidores de esa carpeta
+3. usuario pulsa Jugar        -> POST /api/jugar {instancia}
+4. servidor llama al núcleo   -> instalar() si falta la versión
+5. comprueba Java             -> si falta, fase "falta-java" y la UI ofrece bajarlo
+6. nucleo arma el comando     -> JVM + mainClass + argumentos + quickPlay
+7. subprocess.Popen           -> stdout/stderr a logs/arranque.log
+8. /api/estado consulta el PID -> botón cambia a "Jugando · salir"
 ```
 
-## Decisiones de diseño
+Los pasos 4–7 corren en un hilo aparte: la interfaz nunca se bloquea.
 
-- **Cero dependencias externas** en el motor: solo librería estándar. Menos
-  superficie de fallo y arranque instantáneo.
-- **Idempotencia**: instalar dos veces no rompe nada; cada archivo se verifica
-  por SHA-1 antes de darse por bueno.
-- **Descarga paralela** con 8 hilos: 589 MB en 132 s medidos en este equipo.
-- **Perfiles aislados**: cada perfil tiene su propia carpeta de juego, sus mods y
-  su RAM. Un perfil roto no contamina a los demás.
-- **El motor no sabe de interfaz**: `nucleo/` se puede usar desde consola, desde
-  la API o desde pruebas sin abrir una ventana.
-
-## Datos en disco
+## Modelo de datos
 
 ```
 datos/
-  versions/      json + jar por versión
-  libraries/     dependencias
-  assets/        recursos por hash
-  perfiles/
-    diosesmc/    juego, mods, opciones, partidas
-    mundo/       juego, mods, opciones, partidas
+  versions/<id>/          json + jar de cada versión instalada
+  libraries/              dependencias por hash
+  assets/                 recursos por hash
+  java/temurin-<mayor>/   JRE bajados desde Adoptium
+  instancias.json         ajustes + instancias
+  instancias/<id>/juego/  .minecraft privado de esa instancia
+      saves/              mundos
+      mods/               mods (cuando se instalen)
+      logs/               latest.log y arranque.log
+  papelera/               instancias y mundos borrados
+  respaldos/              .zip de mundos
+  cache/                  manifiesto, Java detectado, descargas temporales
 ```
 
-La carpeta `datos/` nunca se versiona: son archivos de Mojang y partidas del
-usuario.
+`instancias.json` guarda por instancia: nombre, versión, RAM, ancho, alto,
+destino (`menu`, `mundo` o `servidor` con su valor) y nota. Si existe el viejo
+`perfiles.json`, se migra una sola vez.
+
+## Decisiones
+
+- **Cero dependencias externas** en el motor: solo biblioteca estándar.
+- **Idempotencia**: instalar dos veces no rompe nada; cada archivo se verifica
+  por SHA-1 antes de darse por bueno.
+- **Descarga paralela** con 8 hilos; 589 MB en 132 s medidos en este equipo.
+- **Instancias aisladas**: cada una tiene su carpeta de juego. Un mundo roto no
+  contamina a las demás.
+- **Java por versión**: `catalogo.java_para()` traduce versión → Java mayor
+  (8, 16, 17, 21, 25) y `java.elegir()` busca el exacto o uno más nuevo cuando
+  el JSON lo permite.
+- **NBT propio** para leer `level.dat` y `servers.dat` sin abrir el juego.
+- **Descargas legales**: el repo nunca incluye jars ni assets; el launcher los
+  pide a Mojang en el equipo del usuario.
+- **Identidad offline** por ahora: UUID determinista. La build pública con
+  OAuth de Microsoft irá aparte.
+
+## API local
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| GET | `/api/inicio` | ajustes, instancias (con Java), JVMs, últimas versiones |
+| GET | `/api/versiones?tipo=&buscar=` | catálogo de Mojang filtrado |
+| GET | `/api/java` | JVMs detectados (refresca) |
+| GET | `/api/estado?instancia=` | fases y proceso de esa instancia |
+| GET | `/api/mundos?instancia=` | mundos reales de la instancia |
+| GET | `/api/servidores?instancia=` | servidores guardados |
+| GET | `/api/servidor?host=&puerto=` | latido real |
+| POST | `/api/jugar` | prepara y arranca en un hilo |
+| POST | `/api/matar` | cierra el proceso de la instancia |
+| POST | `/api/instancias/crear` | nueva instancia |
+| POST | `/api/instancias/ajustar` | nombre, versión, RAM, destino |
+| POST | `/api/instancias/borrar` | a papelera |
+| POST | `/api/ajustes` | nombre de jugador, última instancia |
+| POST | `/api/java/instalar` | baja un Temurin en segundo plano |
+| POST | `/api/mundos/subir?instancia=` | importa un .zip como cuerpo crudo |
+| POST | `/api/mundos/respaldar` | .zip en `datos/respaldos` |
+| POST | `/api/mundos/duplicar` | copia el mundo |
+| POST | `/api/mundos/borrar` | a papelera |
+| POST | `/api/servidores/agregar` | escribe `servers.dat` |
+| POST | `/api/servidores/borrar` | quita el servidor |
+| POST | `/api/abrir` | abre carpeta de juego, mundos o mods |
+
+Todo se sirve solo en `127.0.0.1`. Las rutas que abren carpetas se validan
+contra `datos/` para que la interfaz no pueda pedir cualquier ruta del disco.

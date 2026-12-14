@@ -76,7 +76,7 @@ Aquí está el punto sensible del proyecto.
 | Modo | Uso | Riesgo |
 |---|---|---|
 | Inicio de sesión de Microsoft (OAuth) | Público, servidores oficiales | Ninguno: es el camino permitido |
-| Perfil local sin cuenta | Uso personal, servidores que aceptan no premium | Alto si se distribuye como característica principal |
+| Instancia local sin cuenta | Uso personal, servidores que aceptan no premium | Alto si se distribuye como característica principal |
 
 Un launcher público cuyo atractivo sea **saltarse la compra del juego** entra
 en la zona que Mojang persigue: es lo que distingue a Prism de los launchers
@@ -84,7 +84,7 @@ en la zona que Mojang persigue: es lo que distingue a Prism de los launchers
 
 **Estrategia de dos builds:**
 
-- **Build personal (privado):** perfil local, sin cuenta, para jugar en
+- **Build personal (privado):** instancia local, sin cuenta, para jugar en
   servidores que lo permiten. Vive solo en el equipo del autor. No se documenta
   como característica y no se publica.
 - **Build público:** inicio de sesión de Microsoft como vía por defecto y única
