@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import ctypes
 import ctypes.wintypes as wt
+import os
 import socket
 import subprocess
 import sys
@@ -68,6 +69,54 @@ def ventanas(titulo: str) -> list[int]:
     return encontradas
 
 
+def _es_edge(hwnd: int) -> bool:
+    """True si la ventana pertenece a msedge.exe (y no a otro programa)."""
+    user32 = ctypes.windll.user32
+    user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+    pid = wt.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    if not pid.value:
+        return False
+
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenProcess.restype = wt.HANDLE
+    kernel32.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
+    kernel32.CloseHandle.argtypes = [wt.HANDLE]
+
+    handle = kernel32.OpenProcess(0x1000, False, pid.value)  # QUERY_LIMITED
+    if not handle:
+        return False
+    try:
+        buffer = ctypes.create_unicode_buffer(260)
+        tamano = wt.DWORD(260)
+        if not kernel32.QueryFullProcessImageNameW(handle, 0, buffer,
+                                                   ctypes.byref(tamano)):
+            return False
+        return buffer.value.lower().endswith("msedge.exe")
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def cerrar_restos(perfil: Path) -> None:
+    """Cierra cualquier Edge que siga usando el perfil del launcher."""
+    if sys.platform != "win32":
+        return
+    guion = (
+        "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
+        "Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:FC_PERFIL) } | "
+        "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
+    )
+    entorno = dict(os.environ, FC_PERFIL=str(perfil))
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-Command", guion],
+                       capture_output=True, env=entorno, timeout=20,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def pintar(hwnd: int, sin_marco: bool) -> None:
     dwm = ctypes.windll.dwmapi
     for atributo, color in ((DWMWA_CAPTION_COLOR, PAPEL),
@@ -111,6 +160,9 @@ def main() -> int:
     ap.add_argument("--sin-marco", action="store_true")
     args = ap.parse_args()
 
+    perfil_navegador = RAIZ / "datos" / "navegador"
+    cerrar_restos(perfil_navegador)
+
     puerto = puerto_libre()
     servidor = subprocess.Popen(
         [sys.executable, str(RAIZ / "servidor.py"), "--puerto", str(puerto)],
@@ -137,7 +189,6 @@ def main() -> int:
         print("abierto en el navegador del sistema")
         return 0
 
-    perfil_navegador = RAIZ / "datos" / "navegador"
     proceso = subprocess.Popen([
         str(navegador),
         f"--app={url}",
@@ -155,19 +206,34 @@ def main() -> int:
 
     # la ventana tarda un momento en existir y en tener titulo
     visto = False
-    for _ in range(60):
-        if visto:
-            break
-        time.sleep(0.25)
+    for _ in range(80):
         for hwnd in ventanas("FocusCraft"):
+            if not _es_edge(hwnd):
+                continue
             centrar(hwnd, args.ancho, args.alto)
             pintar(hwnd, args.sin_marco)
             visto = True
+        if visto:
+            break
+        time.sleep(0.25)
 
     try:
-        proceso.wait()
+        if not visto:
+            print("no aparecio la ventana del launcher")
+            return 1
+
+        # la ventana manda, no el proceso lanzador: Edge puede delegar
+        user32 = ctypes.windll.user32
+        while True:
+            if not any(_es_edge(h) for h in ventanas("FocusCraft")):
+                break
+            time.sleep(1)
     finally:
         servidor.terminate()
+        try:
+            proceso.terminate()
+        except OSError:
+            pass
     return 0
 
 
