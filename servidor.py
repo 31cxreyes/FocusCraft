@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 
-from nucleo import catalogo, estado, java, mundos, servidores
+from nucleo import catalogo, estado, java, mundos, servidores, shaders
 from nucleo import paquete as paquetes
 from nucleo.cuenta import Cuenta
 from nucleo.estado import Procesos, latido, modalidad
@@ -117,6 +117,12 @@ def _arrancar(ident: str) -> None:
             version.instalar(aviso)
 
         _fase(ident, "arrancando", "")
+
+        try:
+            shaders.sincronizar(instancias.juego(ident), bool(instancia.get("shaders")))
+        except shaders.FalloShaders as fallo:
+            # el juego arranca igual; solo queda sin shaders
+            _fase(ident, "shaders", str(fallo))
 
         sesion = None
         if instancias.ajustes.get("cuenta") == "microsoft":
@@ -235,6 +241,13 @@ class Manejador(BaseHTTPRequestHandler):
                     "instalado": paquetes.instalado(juego),
                     "fase": fases.get(f"paquete-{ident}"),
                 })
+                return
+
+            if ruta == "/api/shaders":
+                ident = (consulta.get("instancia") or [""])[0]
+                juego = instancias.juego(ident)
+                self._json({"ok": True, **shaders.leer(juego),
+                            "resumen": shaders.resumen(juego)})
                 return
 
             if ruta == "/api/mundos":
@@ -419,6 +432,20 @@ class Manejador(BaseHTTPRequestHandler):
             _fase(f"java-{mayor}", "bajando", f"Java {mayor}")
             threading.Thread(target=trabajo, daemon=True).start()
             return {"ok": True, "mayor": mayor}
+
+        if ruta == "/api/shaders":
+            ident = str(cuerpo.get("instancia", ""))
+            instancias.obtener(ident)
+            juego = instancias.juego(ident)
+            activo = bool(cuerpo.get("activo"))
+            if activo:
+                shaders.instalar(juego)
+                estado_pack = shaders.activar(juego, True)
+            else:
+                estado_pack = shaders.activar(juego, False)
+            instancias.ajustar(ident, {"shaders": activo})
+            return {"ok": True, **estado_pack,
+                    "resumen": shaders.resumen(juego)}
 
         if ruta.startswith("/api/mundos/"):
             accion = ruta.rsplit("/", 1)[-1]

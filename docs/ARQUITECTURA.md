@@ -70,8 +70,21 @@ datos/
 ```
 
 `instancias.json` guarda por instancia: nombre, versión, RAM, ancho, alto,
-destino (`menu`, `mundo` o `servidor` con su valor) y nota. Si existe el viejo
-`perfiles.json`, se migra una sola vez.
+destino (`menu`, `mundo` o `servidor` con su valor), nota y `shaders`
+(interruptor). Si existe el viejo `perfiles.json`, se migra una sola vez.
+
+## Shaders
+
+`nucleo/shaders.py` baja **Complementary Shaders - Reimagined** de Modrinth
+(0.6 MB) y lo deja en `shaderpacks/` de la instancia. El interruptor no toca el
+juego: escribe `config/oculus.properties`.
+
+- `shaderPack=<archivo>.zip` y `enableShaders=true` → activados.
+- `shaderPack=` vacío → apagados, el pack queda en disco.
+
+Se aplica al instante desde Ajustes (`POST /api/shaders`) y otra vez antes de
+lanzar (`sincronizar`), por si el juego estaba abierto y reescribió la config
+al cerrarse. Si la descarga falla, el juego arranca igual sin shaders.
 
 ## Decisiones
 
@@ -99,6 +112,8 @@ destino (`menu`, `mundo` o `servidor` con su valor) y nota. Si existe el viejo
 | GET | `/api/java` | JVMs detectados (refresca) |
 | GET | `/api/estado?instancia=` | fases y proceso de esa instancia |
 | GET | `/api/mundos?instancia=` | mundos reales de la instancia |
+| GET | `/api/shaders?instancia=` | pack instalado y si está activo |
+| POST | `/api/shaders` | prende/apaga y baja el pack si falta |
 | GET | `/api/servidores?instancia=` | servidores guardados |
 | GET | `/api/servidor?host=&puerto=` | latido real |
 | POST | `/api/jugar` | prepara y arranca en un hilo |

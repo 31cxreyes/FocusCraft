@@ -168,6 +168,7 @@ class Instancias:
         item["carpeta"] = str(self.juego(ident))
         item["mundos"] = str(self.juego(ident) / "saves")
         item.setdefault("destino", {"tipo": MENU, "valor": ""})
+        item.setdefault("shaders", False)
         return item
 
     # ------------------------------------------------------------------ carpetas
@@ -222,6 +223,8 @@ class Instancias:
                 instancia["destino"] = {"tipo": tipo, "valor": valor}
         if "nota" in cambios:
             instancia["nota"] = str(cambios["nota"])[:120]
+        if "shaders" in cambios:
+            instancia["shaders"] = bool(cambios["shaders"])
 
         self._guardar()
         return self.obtener(ident)

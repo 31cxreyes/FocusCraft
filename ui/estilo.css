@@ -258,6 +258,32 @@ body::after {
 .campo label b { color: var(--tinta); font-weight: 500; }
 .campo input[type="range"] { width: 100%; accent-color: var(--sangre); }
 .fila { display: flex; gap: 6px; }
+.fila-entre {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.fila-entre label { margin-bottom: 0; }
+.campo .interruptor { display: inline-flex; position: relative; cursor: pointer; }
+.interruptor input { position: absolute; opacity: 0; width: 0; height: 0; }
+.interruptor-pista {
+  display: block;
+  width: 38px; height: 20px; border: 1px solid var(--gris);
+  background: rgba(0, 0, 0, 0.35); border-radius: 999px;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.interruptor-pista::after {
+  content: ""; position: absolute; top: 4px; left: 4px;
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--gris); transition: transform 140ms ease, background 140ms ease;
+}
+.interruptor input:checked + .interruptor-pista {
+  border-color: var(--sangre); background: rgba(120, 24, 24, 0.35);
+}
+.interruptor input:checked + .interruptor-pista::after {
+  transform: translateX(18px); background: var(--tinta);
+}
+.interruptor input:focus-visible + .interruptor-pista {
+  outline: 1px solid var(--tinta); outline-offset: 3px;
+}
 .fila > input, .fila > select { flex: 1; }
 .pista { margin: 6px 0 0; font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.1em; color: var(--gris); }
 .fila-acciones { display: flex; gap: 8px; margin-top: auto; padding-top: 14px; }

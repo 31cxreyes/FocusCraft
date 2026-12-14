@@ -1,0 +1,78 @@
+"""Pruebas del interruptor de shaders: config de Oculus y deteccion del pack."""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from nucleo import shaders
+
+
+class Interruptor(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.juego = Path(self.tmp.name) / "juego"
+        self.juego.mkdir(parents=True)
+        shaders.carpeta(self.juego)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _pack(self, nombre="ComplementaryReimagined_r5.10.1.zip"):
+        (shaders.carpeta(self.juego) / nombre).write_bytes(b"zip")
+
+    def test_sin_pack_esta_apagado(self):
+        estado = shaders.leer(self.juego)
+        self.assertFalse(estado["activo"])
+        self.assertEqual(estado["instalado"], "")
+
+    def test_activar_escribe_la_config(self):
+        self._pack()
+        estado = shaders.activar(self.juego, True)
+        self.assertTrue(estado["activo"])
+        self.assertIn("ComplementaryReimagined_r5.10.1.zip", estado["pack"])
+        props = (self.juego / "config" / shaders.CONFIG).read_text(encoding="utf-8")
+        self.assertIn("shaderPack=ComplementaryReimagined_r5.10.1.zip", props)
+        self.assertIn("enableShaders=true", props)
+
+    def test_apagar_vacia_el_nombre(self):
+        self._pack()
+        shaders.activar(self.juego, True)
+        estado = shaders.activar(self.juego, False)
+        self.assertFalse(estado["activo"])
+        props = (self.juego / "config" / shaders.CONFIG).read_text(encoding="utf-8")
+        self.assertIn("shaderPack=\n", props + "\n")
+        self.assertTrue(estado["instalado"])
+
+    def test_activar_sin_pack_falla(self):
+        with self.assertRaises(shaders.FalloShaders):
+            shaders.activar(self.juego, True)
+
+    def test_no_toca_otras_claves(self):
+        ruta = self.juego / "config" / shaders.CONFIG
+        ruta.parent.mkdir(parents=True)
+        ruta.write_text("shaderPack=\ncolorSpace=SRGB\nmaxShadowRenderDistance=32\n",
+                        encoding="utf-8")
+        self._pack()
+        shaders.activar(self.juego, True)
+        props = ruta.read_text(encoding="utf-8")
+        self.assertIn("colorSpace=SRGB", props)
+        self.assertIn("maxShadowRenderDistance=32", props)
+
+    def test_sincronizar_apagado_no_baja_nada(self):
+        estado = shaders.sincronizar(self.juego, False)
+        self.assertFalse(estado["activo"])
+        self.assertEqual(estado["disponibles"], [])
+
+    def test_resumen(self):
+        self.assertEqual(shaders.resumen(self.juego), "apagados")
+        self._pack()
+        self.assertIn("instalado", shaders.resumen(self.juego))
+
+
+if __name__ == "__main__":
+    unittest.main()

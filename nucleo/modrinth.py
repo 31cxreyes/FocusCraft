@@ -60,6 +60,18 @@ def version_por_id(ident: str) -> dict:
     return _json(f"{API}/version/{urllib.parse.quote(ident)}")
 
 
+def versiones_para(ident: str, juego: str) -> list[dict]:
+    """Todas las versiones del proyecto que declaran ese juego.
+
+    Sirve para packs de shaders, que no se atan a un cargador, y para
+    cualquier proyecto cuyo archivo no sea un mod de Forge.
+    """
+    datos = _json(f"{API}/project/{urllib.parse.quote(ident)}/version")
+    if not isinstance(datos, list):
+        return []
+    return [v for v in datos if juego in v.get("game_versions", [])]
+
+
 def elegir(lista: list[dict], pin: str | None = None) -> dict | None:
     """Version pedida por numero/id, o la ultima publicada."""
     if pin:

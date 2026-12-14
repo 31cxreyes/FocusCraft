@@ -101,6 +101,8 @@ function pintarHero() {
   $("ajuste-version").value = i.version;
   $("ajuste-ram").value = i.ram;
   $("ram-valor").textContent = `${(i.ram / 1024).toFixed(1)} GB`;
+  $("ajuste-shaders").checked = Boolean(i.shaders);
+  $("shaders-estado").textContent = i.shaders ? "activados" : "apagados";
   $("ajuste-destino").value = (i.destino || {}).tipo || "menu";
   pintarValorDestino();
   pintarJava();
@@ -656,6 +658,33 @@ async function guardarAjustes() {
   } catch (e) { aviso(String(e.message), true); }
 }
 
+async function alternarShaders(evento) {
+  if (!S.activa) return;
+  const caja = evento.target;
+  const activo = caja.checked;
+  caja.disabled = true;
+  $("shaders-estado").textContent = activo ? "instalando…" : "apagando…";
+  try {
+    const d = await enviar("/api/shaders", { instancia: S.activa.id, activo });
+    const estado = { ...S.activa, shaders: d.activo };
+    S.activa = estado;
+    S.instancias = S.instancias.map((i) => (i.id === estado.id ? estado : i));
+    caja.checked = d.activo;
+    $("shaders-estado").textContent = d.activo ? "activados" : "apagados";
+    $("shaders-pista").textContent = d.activo && d.pack
+      ? `Complementary Reimagined · ${d.pack}`
+      : "Complementary Reimagined · realismo · se descarga la primera vez";
+    aviso(d.activo ? "shaders activados · reiniciá el juego si estaba abierto"
+                   : "shaders apagados");
+  } catch (e) {
+    caja.checked = !activo;
+    $("shaders-estado").textContent = activo ? "apagados" : "activados";
+    aviso(String(e.message), true);
+  } finally {
+    caja.disabled = false;
+  }
+}
+
 // ------------------------------------------------------------------ modal
 function abrirModal() {
   $("modal-nueva").hidden = false;
@@ -753,6 +782,7 @@ function conectarEventos() {
     $("ram-valor").textContent = `${(e.target.value / 1024).toFixed(1)} GB`;
   });
   $("ajuste-guardar").addEventListener("click", guardarAjustes);
+  $("ajuste-shaders").addEventListener("change", alternarShaders);
   $("mods-instalar").addEventListener("click", instalarPaquete);
   $("mods-carpeta").addEventListener("click", async () => {
     if (!S.activa) return;
