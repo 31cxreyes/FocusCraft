@@ -81,5 +81,13 @@ Java** apuntando a `localhost:25565`. La direccion que da (algo como
 ## Como entra cada uno
 
 - **Esta PC**: `localhost` en Minecraft (o `localhost:25565`).
-- **Amigo**: la direccion de playit, Minecraft 1.20.1, Forge 47.4.28, Java 17
-  y los mismos mods. El `.mrpack` o el zip de `datos/compartir/` ya los trae.
+- **Amigo**: `cried-opening.tun.ply.gg`, Minecraft 1.20.1, Forge 47.4.28,
+  Java 17 y los mismos mods. El `.mrpack` o el zip de `datos/compartir/` ya los
+  trae, junto con `LEEME-ENTRAR.txt`.
+
+## Prender todo junto
+
+`iniciar-servidor.bat` en la raiz del proyecto: levanta el agente de playit si
+no esta corriendo y despues el servidor en primer plano. Cerrar la ventana
+apaga el mundo; el tunel sigue publicado pero sin respuesta hasta que vuelva a
+arrancar.
