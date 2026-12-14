@@ -80,6 +80,11 @@ def _arrancar(ident: str) -> None:
     try:
         instancia = instancias.obtener(ident)
         version_pedida = instancia["version"]
+        destino = instancia.get("destino") or {}
+        tipo = destino.get("tipo", "menu")
+        valor = str(destino.get("valor", ""))
+        if tipo == "servidor" and valor:
+            valor = servidores.normalizar(valor)
         _fase(ident, "preparando", version_pedida)
 
         if java.elegir(DATOS, catalogo.java_para(version_pedida)) is None:
@@ -97,9 +102,6 @@ def _arrancar(ident: str) -> None:
             version.instalar(aviso)
 
         _fase(ident, "arrancando", "")
-        destino = instancia.get("destino") or {}
-        tipo = destino.get("tipo", "menu")
-        valor = destino.get("valor", "")
 
         proceso = version.lanzar(
             instancias.ajustes.get("jugador", "Jugador"),
@@ -197,7 +199,8 @@ class Manejador(BaseHTTPRequestHandler):
 
             if ruta == "/api/servidores":
                 ident = (consulta.get("instancia") or [""])[0]
-                self._json({"servidores": servidores.leer(instancias.juego(ident))})
+                self._json({"servidores": servidores.leer(instancias.juego(ident),
+                                                           reparar=True)})
                 return
 
             if ruta == "/api/servidor":

@@ -15,6 +15,8 @@ import shutil
 import time
 from pathlib import Path
 
+from . import servidores
+
 RAM_MIN, RAM_MAX = 1024, 32768
 MENU, MUNDO, SERVIDOR = "menu", "mundo", "servidor"
 
@@ -46,6 +48,7 @@ class Instancias:
                 self.contenido = json.loads(self.ruta.read_text(encoding="utf-8"))
                 self.contenido.setdefault("ajustes", {})
                 self.contenido.setdefault("instancias", {})
+                self._reparar_destinos()
                 return
             except (json.JSONDecodeError, OSError):
                 pass
@@ -99,6 +102,31 @@ class Instancias:
             "jugador": "Jugador",
             "ultima": next(iter(self.contenido["instancias"]), ""),
         }
+
+    def _reparar_destinos(self) -> None:
+        """Arregla destinos de servidor guardados por versiones anteriores.
+
+        El limpiador de nombres quitaba los dos puntos, y un destino como
+        'mc.ejemplo.net:25565' quedaba como 'mc.ejemplo.net25565' (host
+        inexistente). Aqui se vuelve a dejar 'host:puerto'.
+        """
+        cambios = False
+        for instancia in self.contenido.get("instancias", {}).values():
+            if not isinstance(instancia, dict):
+                continue
+            destino = instancia.get("destino")
+            if not isinstance(destino, dict) or destino.get("tipo") != SERVIDOR:
+                continue
+            valor = str(destino.get("valor", ""))
+            try:
+                limpio = servidores.normalizar(valor)
+            except ValueError:
+                continue
+            if limpio != valor:
+                destino["valor"] = limpio
+                cambios = True
+        if cambios:
+            self._guardar()
 
     def _guardar(self) -> None:
         self.ruta.parent.mkdir(parents=True, exist_ok=True)
@@ -185,10 +213,10 @@ class Instancias:
         if "destino" in cambios and isinstance(cambios["destino"], dict):
             tipo = str(cambios["destino"].get("tipo", MENU))
             if tipo in (MENU, MUNDO, SERVIDOR):
-                instancia["destino"] = {
-                    "tipo": tipo,
-                    "valor": _limpio(str(cambios["destino"].get("valor", "")), 80),
-                }
+                valor = str(cambios["destino"].get("valor", "")).strip()
+                # el valor de un servidor lleva ':' y _limpio lo borraria
+                valor = servidores.normalizar(valor) if tipo == SERVIDOR and valor else _limpio(valor, 80)
+                instancia["destino"] = {"tipo": tipo, "valor": valor}
         if "nota" in cambios:
             instancia["nota"] = str(cambios["nota"])[:120]
 

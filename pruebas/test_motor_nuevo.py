@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import unittest
@@ -114,7 +115,8 @@ class PruebaServidores(unittest.TestCase):
         servidores.agregar(self.juego, "Dioses", "mc.diosesmc.net")
         lista = servidores.leer(self.juego)
         self.assertEqual(len(lista), 1)
-        self.assertEqual(lista[0]["ip"], "mc.diosesmc.net:25565")
+        # sin puerto se guarda sin puerto: asi Minecraft puede usar el SRV
+        self.assertEqual(lista[0]["ip"], "mc.diosesmc.net")
 
     def test_no_duplica(self):
         servidores.agregar(self.juego, "Dioses", "mc.diosesmc.net:25565")
@@ -132,6 +134,44 @@ class PruebaServidores(unittest.TestCase):
     def test_separa_host_y_puerto(self):
         self.assertEqual(servidores.unir("mc.diosesmc.net"), ("mc.diosesmc.net", 25565))
         self.assertEqual(servidores.unir("localhost:19132"), ("localhost", 19132))
+
+    def test_normaliza_puerto_pegado(self):
+        self.assertEqual(servidores.normalizar("diosesmc.net25565"),
+                         "diosesmc.net:25565")
+        self.assertEqual(servidores.normalizar("https://diosesmc.net:25565/"),
+                         "diosesmc.net:25565")
+        self.assertEqual(servidores.normalizar("  diosesmc.net  "),
+                         "diosesmc.net")
+        self.assertEqual(servidores.unir("diosesmc.net"), ("diosesmc.net", 25565))
+
+    def test_rechaza_direccion_invalida(self):
+        for mala in ("", "diosesmc.net:abc", "diosesmc.net:70000",
+                     "diosesmc.net:", "https://", "**"):
+            with self.assertRaises(ValueError):
+                servidores.normalizar(mala)
+
+    def test_agregar_corrige_puerto_pegado(self):
+        servidores.agregar(self.juego, "Prueba", "diosesmc.net25565")
+        self.assertEqual(servidores.leer(self.juego)[0]["ip"],
+                         "diosesmc.net:25565")
+
+    def test_repara_lista_y_conserva_icono(self):
+        nbt.escribir_archivo(self.juego / "servers.dat", {
+            "servers": (nbt.LIST, (nbt.COMPOUND, [{
+                "name": (nbt.STRING, "Minecraft Server"),
+                "ip": (nbt.STRING, "diosesmc.net25565"),
+                "icon": (nbt.STRING, "icono-en-base64"),
+                "hidden": (nbt.BYTE, 1),
+            }])),
+        })
+        lista = servidores.leer(self.juego, reparar=True)
+        self.assertEqual(lista[0]["ip"], "diosesmc.net:25565")
+        self.assertEqual(lista[0]["icono_datos"], "icono-en-base64")
+
+        guardada = servidores.leer(self.juego)
+        self.assertEqual(guardada[0]["ip"], "diosesmc.net:25565")
+        self.assertEqual(guardada[0]["icono_datos"], "icono-en-base64")
+        self.assertTrue(guardada[0]["oculto"])
 
 
 class PruebaInstancias(unittest.TestCase):
@@ -157,6 +197,39 @@ class PruebaInstancias(unittest.TestCase):
         self.instancias.ajustar(nueva["id"], {"destino": {"tipo": "servidor",
                                                           "valor": "mc.diosesmc.net:25565"}})
         self.assertEqual(self.instancias.obtener(nueva["id"])["destino"]["tipo"], "servidor")
+        self.assertEqual(self.instancias.obtener(nueva["id"])["destino"]["valor"],
+                         "mc.diosesmc.net:25565")
+
+    def test_destino_servidor_no_pierde_los_dos_puntos(self):
+        # el bug: el limpiador de nombres convertia 'host:25565' en 'host25565'
+        nueva = self.instancias.crear("Pro", "1.21.11")
+        self.instancias.ajustar(nueva["id"], {"destino": {"tipo": "servidor",
+                                                          "valor": "diosesmc.net:25565"}})
+        self.assertEqual(self.instancias.obtener(nueva["id"])["destino"]["valor"],
+                         "diosesmc.net:25565")
+
+    def test_destino_servidor_sin_puerto_se_conserva(self):
+        # sin puerto, Minecraft consulta el SRV; no hay que agregarle :25565
+        nueva = self.instancias.crear("Dioses", "1.21.11")
+        self.instancias.ajustar(nueva["id"], {"destino": {"tipo": "servidor",
+                                                          "valor": "diosesmc.net"}})
+        self.assertEqual(self.instancias.obtener(nueva["id"])["destino"]["valor"],
+                         "diosesmc.net")
+
+    def test_repara_destino_viejo_al_cargar(self):
+        ruta = Path(self.temporal.name) / "instancias.json"
+        ruta.write_text(json.dumps({
+            "ajustes": {"jugador": "Jugador", "ultima": "pro"},
+            "instancias": {"pro": {
+                "nombre": "Pro", "version": "1.21.11", "ram": 2048,
+                "ancho": 1280, "alto": 720, "creada": 1,
+                "destino": {"tipo": "servidor", "valor": "diosesmc.net25565"},
+                "nota": "",
+            }},
+        }), encoding="utf-8")
+        store = Instancias(Path(self.temporal.name))
+        self.assertEqual(store.obtener("pro")["destino"]["valor"],
+                         "diosesmc.net:25565")
 
     def test_destino_invalido_se_ignora(self):
         nueva = self.instancias.crear("Prueba", "26.3")

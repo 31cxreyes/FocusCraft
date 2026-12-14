@@ -76,7 +76,8 @@
     </div>
     <form class="form-inline oculto" id="form-servidor">
       <input id="servidor-nombre" placeholder="Nombre" maxlength="30" required>
-      <input id="servidor-ip" placeholder="ip:puerto" maxlength="80" required>
+      <input id="servidor-ip" placeholder="ip o ip:puerto" maxlength="80"
+             autocomplete="off" spellcheck="false" required>
       <button type="submit" class="mini">Guardar</button>
     </form>
     <div class="lista-tarjetas" id="lista-servidores"></div>
