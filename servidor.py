@@ -26,7 +26,8 @@ RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 
 from nucleo import catalogo, java, mundos, servidores
-from nucleo.estado import Procesos, latido
+from nucleo.estado import Procesos, latido, modalidad
+from nucleo import estado
 from nucleo.instancias import Instancias
 from nucleo.mojang import Version
 
@@ -59,6 +60,18 @@ def _dentro_de_datos(ruta: Path) -> bool:
 def _con_java(instancia: dict) -> dict:
     """La instancia con el Java que pide su version, para no duplicar la tabla."""
     return {**instancia, "java": catalogo.java_para(instancia["version"])}
+
+
+def _direccion(consulta: dict) -> str:
+    """Lee 'direccion' o el par 'host'/'puerto' de la query."""
+    direccion = (consulta.get("direccion") or [""])[0].strip()
+    if direccion:
+        return direccion
+    host = (consulta.get("host") or [""])[0].strip()
+    puerto = (consulta.get("puerto") or [""])[0].strip()
+    if not host:
+        raise ValueError("falta el servidor")
+    return f"{host}:{puerto}" if puerto else host
 
 
 def _abrir(ruta: Path) -> None:
@@ -204,10 +217,25 @@ class Manejador(BaseHTTPRequestHandler):
                 return
 
             if ruta == "/api/servidor":
-                host = (consulta.get("host") or [""])[0]
-                puerto = int((consulta.get("puerto") or ["25565"])[0])
+                direccion = _direccion(consulta)
                 protocolo = int((consulta.get("protocolo") or ["777"])[0])
-                self._json(latido(*servidores.unir(f"{host}:{puerto}"), protocolo))
+                self._json(latido(direccion, protocolo))
+                return
+
+            if ruta == "/api/servidor/modo":
+                direccion = _direccion(consulta)
+                protocolo = int((consulta.get("protocolo") or ["777"])[0])
+                nombre = (consulta.get("nombre") or
+                          [instancias.ajustes.get("jugador", "Jugador")])[0]
+                self._json(modalidad(direccion, protocolo, 4.0, nombre))
+                return
+
+            if ruta == "/api/servidor/nombre-libre":
+                direccion = _direccion(consulta)
+                protocolo = int((consulta.get("protocolo") or ["777"])[0])
+                base = (consulta.get("base") or
+                        [instancias.ajustes.get("jugador", "Jugador")])[0]
+                self._json(estado.nombre_libre(direccion, base, protocolo))
                 return
 
             if ruta in ("/", "/index.html"):

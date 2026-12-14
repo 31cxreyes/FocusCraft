@@ -252,6 +252,24 @@ function pintarServidores() {
 
     t.querySelector('[data-a="conectar"]').addEventListener("click", async () => {
       try {
+        const modo = await medirModo(s.ip);
+        if (modo === "premium") {
+          const actual = S.ajustes.jugador || "Jugador";
+          aviso("ese nombre ya existe en Mojang · buscando uno libre", true);
+          const libre = await nombreLibre(s.ip);
+          if (!libre) {
+            aviso("no hay nombre libre en ese servidor · prueba otro", true);
+            return;
+          }
+          const seguir = confirm(
+            `"${actual}" ya existe en Mojang y ${s.nombre} pide cuenta para ese nombre.\n\n` +
+            `¿Entrar como "${libre}"?`);
+          if (!seguir) { aviso("cancelado"); return; }
+          const d = await enviar("/api/ajustes", { jugador: libre });
+          S.ajustes = d.ajustes;
+          $("jugador-nombre").value = d.ajustes.jugador;
+          MODOS.set(s.ip, "libre");
+        }
         await enviar("/api/instancias/ajustar", {
           id: S.activa.id, destino: { tipo: "servidor", valor: s.ip },
         });
@@ -272,17 +290,41 @@ function pintarServidores() {
   });
 }
 
-async function medirServidor(s, tarjeta) {
-  const [host, puerto] = s.ip.split(":");
+const MODOS = new Map();
+async function medirModo(ip) {
+  if (MODOS.has(ip)) return MODOS.get(ip);
   try {
-    const d = await pedir(`/api/servidor?host=${encodeURIComponent(host)}&puerto=${puerto || 25565}`);
-    const nodo = tarjeta.querySelector("[data-latido]");
-    const punto = tarjeta.querySelector("i");
+    const d = await pedir(`/api/servidor/modo?direccion=${encodeURIComponent(ip)}`);
+    MODOS.set(ip, d.modo || "desconocido");
+    return d.modo || "desconocido";
+  } catch {
+    MODOS.set(ip, "desconocido");
+    return "desconocido";
+  }
+}
+
+async function nombreLibre(ip) {
+  try {
+    const d = await pedir(`/api/servidor/nombre-libre?direccion=${encodeURIComponent(ip)}`);
+    return d.nombre || "";
+  } catch { return ""; }
+}
+
+async function medirServidor(s, tarjeta) {
+  const nodo = tarjeta.querySelector("[data-latido]");
+  const punto = tarjeta.querySelector("i");
+  try {
+    const [d, modo] = await Promise.all([
+      pedir(`/api/servidor?direccion=${encodeURIComponent(s.ip)}`),
+      medirModo(s.ip),
+    ]);
+    const marca = modo === "premium" ? " · con cuenta"
+      : modo === "libre" ? " · sin cuenta" : "";
     if (d.online) {
       punto.className = "vivo";
-      nodo.textContent = `${s.ip} · ${d.ms} ms · ${d.jugadores}/${d.maximo}`;
+      nodo.textContent = `${s.ip} · ${d.ms} ms · ${d.jugadores}/${d.maximo}${marca}`;
     } else {
-      nodo.textContent = `${s.ip} · sin respuesta`;
+      nodo.textContent = `${s.ip} · sin respuesta${marca}`;
     }
   } catch { /* se queda como está */ }
 }
