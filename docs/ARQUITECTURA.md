@@ -24,6 +24,7 @@
 |    servidores.py servers.dat                              |
 |    nbt.py        lector/escritor NBT                      |
 |    estado.py     procesos vivos y Server List Ping         |
+|    dedicado.py   servidor Forge propio + filtro de mods    |
 +-----------------------------------------------------------+
 ```
 
