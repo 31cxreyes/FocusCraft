@@ -1,0 +1,323 @@
+@font-face {
+  font-family: "Marcellus";
+  src: url("fuentes/Marcellus-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Manrope";
+  src: url("fuentes/Manrope.ttf") format("truetype-variations");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fuentes/JetBrainsMono.ttf") format("truetype-variations");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+:root {
+  --papel: #f2f0ec;
+  --tinta: #0a0a0a;
+  --gris: #6b6b6b;
+  --humo: rgba(10, 10, 10, 0.12);
+  --sangre: #c2181b;
+  --serif: "Marcellus", "Times New Roman", serif;
+  --texto: "Manrope", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Consolas", monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--papel);
+  color: var(--tinta);
+  font-family: var(--texto);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ fondo */
+#fondo {
+  position: fixed;
+  inset: 0;
+  background-color: var(--papel);
+  background-image: url("fondo.png");
+  background-size: cover;
+  background-position: center 42%;
+  background-repeat: no-repeat;
+  filter: saturate(1.02) contrast(1.02);
+  transform: scale(1.02);
+  animation: respiro 42s ease-in-out infinite alternate;
+}
+
+/* si no hay imagen, la pagina sigue viendose intencionada */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 50% 38%, rgba(242, 240, 236, 0) 32%, rgba(242, 240, 236, 0.72) 100%),
+    radial-gradient(60% 40% at 50% 108%, rgba(10, 10, 10, 0.10), transparent 70%);
+  z-index: 1;
+}
+
+@keyframes respiro {
+  from { transform: scale(1.02); }
+  to   { transform: scale(1.05); }
+}
+
+/* motas de tinta que suben por el centro */
+#tinta { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+#tinta i {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  background: rgba(10, 10, 10, 0.55);
+  filter: blur(0.4px);
+  opacity: 0;
+  animation: sube linear infinite;
+}
+@keyframes sube {
+  0%   { opacity: 0; transform: translate3d(0, 20px, 0) scale(1); }
+  18%  { opacity: 0.55; }
+  75%  { opacity: 0.35; }
+  100% { opacity: 0; transform: translate3d(var(--x, 12px), -120px, 0) scale(0.4); }
+}
+
+/* ------------------------------------------------------------------ marca */
+.marca {
+  position: fixed;
+  top: 34px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  white-space: nowrap;
+}
+.marca-nombre {
+  font-family: var(--serif);
+  font-size: 19px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.marca-linea { width: 44px; height: 1px; background: rgba(10, 10, 10, 0.35); }
+.marca-sub {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--gris);
+}
+
+/* --------------------------------------------------------------- perfiles */
+.perfiles {
+  position: fixed;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+.perfiles button {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 4px 0 6px;
+  font-family: var(--texto);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(10, 10, 10, 0.42);
+  cursor: pointer;
+  position: relative;
+  transition: color 0.25s ease;
+}
+.perfiles button::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--tinta);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.perfiles button:hover { color: rgba(10, 10, 10, 0.75); }
+.perfiles button.activo { color: var(--tinta); }
+.perfiles button.activo::after { transform: scaleX(1); }
+
+/* ---------------------------------------------------------------- centro */
+.centro {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  width: min(520px, 46vw);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.titulo {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(34px, 4.4vw, 58px);
+  letter-spacing: 0.05em;
+  line-height: 1.05;
+  color: var(--tinta);
+}
+
+.meta {
+  margin: 14px 0 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gris);
+}
+
+/* anillo del eclipse: el motivo del fondo repetido en la interfaz */
+.aro {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(540px, 58vw);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(10, 10, 10, 0.07);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: -1;
+}
+.aro::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid transparent;
+  border-top-color: rgba(194, 24, 27, 0.5);
+  border-radius: 50%;
+  transform: rotate(-28deg);
+}
+
+.jugar {
+  margin-top: 34px;
+  position: relative;
+  appearance: none;
+  background: rgba(242, 240, 236, 0.35);
+  border: 1px solid var(--tinta);
+  padding: 17px 62px;
+  min-width: 262px;
+  font-family: var(--texto);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--tinta);
+  cursor: pointer;
+  overflow: hidden;
+  transition: color 0.3s ease, border-color 0.3s ease, background 0.3s ease;
+}
+.jugar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--tinta);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
+  z-index: -1;
+}
+.jugar:hover { color: var(--papel); border-color: var(--tinta); }
+.jugar:hover::before { transform: scaleX(1); }
+.jugar:active { transform: translateY(1px); }
+.jugar:disabled { cursor: progress; color: var(--gris); border-color: rgba(10, 10, 10, 0.25); }
+.jugar:disabled::before { transform: scaleX(0); }
+.jugar.corriendo { border-color: var(--sangre); color: var(--sangre); }
+.jugar.corriendo::before { background: var(--sangre); }
+
+.aviso {
+  margin: 18px 0 0;
+  min-height: 15px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gris);
+}
+.aviso.mal { color: var(--sangre); }
+
+/* ------------------------------------------------------------------ barra */
+.barra {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 0 30px;
+  background: linear-gradient(to top, rgba(242, 240, 236, 0.94), rgba(242, 240, 236, 0.62));
+  border-top: 1px solid rgba(10, 10, 10, 0.13);
+  backdrop-filter: blur(6px);
+}
+.dato {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--tinta);
+  white-space: nowrap;
+}
+.dato em {
+  font-style: normal;
+  color: var(--gris);
+  letter-spacing: 0.2em;
+}
+.dato b { font-weight: 500; }
+.tenue { color: var(--gris); }
+.empuje { flex: 1; }
+.separador { width: 1px; height: 13px; background: rgba(10, 10, 10, 0.15); }
+.servidor .punto {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gris);
+  box-shadow: 0 0 0 0 rgba(194, 24, 27, 0);
+  transition: background 0.3s ease;
+}
+.punto.vivo {
+  background: var(--sangre);
+  animation: late 2.4s ease-out infinite;
+}
+@keyframes late {
+  0%   { box-shadow: 0 0 0 0 rgba(194, 24, 27, 0.5); }
+  70%  { box-shadow: 0 0 0 7px rgba(194, 24, 27, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(194, 24, 27, 0); }
+}
+
+/* ventana estrecha: el centro manda */
+@media (max-width: 900px) {
+  .titulo { font-size: 34px; }
+  .jugar { padding: 15px 40px; }
+  .perfiles { gap: 16px; }
+}

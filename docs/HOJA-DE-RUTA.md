@@ -14,19 +14,26 @@
 
 ## Siguiente
 
-### Parte 2 — Interfaz
-- [ ] Ventana sin marco, 1280x760, redimensionable con límites.
-- [ ] Fondo: video en bucle con imagen de respaldo y degradado de emergencia.
-- [ ] Panel izquierdo translúcido con lista de perfiles.
-- [ ] Tipografía local: Marcellus, Manrope, JetBrains Mono.
-- [ ] Barra inferior: RAM, versión, estado del servidor.
-- [ ] Botón Jugar con estado: descargando, arrancando, jugando.
+### Parte 2 — Interfaz (hecha)
+- [x] Ventana 1280x760 sobre Edge en modo aplicación, centrada.
+- [x] Barra de título pintada del mismo color que la app.
+- [x] Fondo por capas: `ui/fondo.png` con degradado de respaldo.
+- [x] Panel central: perfil activo, versión, servidor, RAM.
+- [x] Pestañas de perfiles con subrayado animado.
+- [x] Tipografía local: Marcellus, Manrope, JetBrains Mono.
+- [x] Barra inferior: RAM, Java, latido real del servidor, jugadores, hora.
+- [x] Botón Jugar con estados: preparando, descargando, arrancando, jugando, error.
+- [x] Motas de tinta en CSS y anillo del eclipse como motivo.
+- [x] API local: `/api/perfiles`, `/api/estado`, `/api/servidor`, `/api/jugar`,
+      `/api/matar`, `/api/ajustar`, `/api/borrar`.
+- [x] `iniciar.bat` para abrir con doble clic.
 
 ### Parte 3 — Perfiles
-- [ ] `perfiles.json` con nombre, versión, RAM, carpeta, mods.
-- [ ] Crear, duplicar y borrar perfiles desde la interfaz.
-- [ ] Perfil de servidor con dirección y latido cada 30 s.
-- [ ] Selector de versión con las publicadas por Mojang.
+- [x] `perfiles.json` con nombre, versión, RAM, carpeta, servidor.
+- [x] Crear, ajustar y borrar desde la API.
+- [x] Latido del servidor cada 30 s, con protocolo y jugadores.
+- [ ] Selector de versión con las publicadas por Mojang, desde la interfaz.
+- [ ] Duplicar perfil y editar RAM con deslizador.
 
 ### Parte 4 — Mods y shaders
 - [ ] Instalación de Fabric por perfil.

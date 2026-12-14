@@ -16,7 +16,9 @@ dependencias externas, con perfiles por versión y soporte de mods y shaders.
   carpeta de juego y mods.
 - Soporte de `inheritsFrom`, así que los cargadores (Fabric, Quilt) se resuelven
   igual que una versión normal.
-- Interfaz personalizable: fondo, tipografía y estilo propios.
+- Interfaz personalizada: fondo, tipografía y estilo propios.
+- Latido real del servidor (Server List Ping): versión, protocolo, jugadores y
+  latencia en la barra inferior.
 
 ## Qué no hace
 
@@ -30,9 +32,21 @@ dependencias externas, con perfiles por versión y soporte de mods y shaders.
 | Parte | Estado |
 |---|---|
 | Motor (versiones, descargas, arranque) | Funcionando |
-| Perfiles | Pendiente |
-| Interfaz personalizada | En diseño |
-| Shaders (Iris + Sodium) | Pendiente |
+| Interfaz (ventana, perfiles, latido) | Funcionando |
+| Mods y shaders (Iris + Sodium) | Pendiente |
+
+## Cómo se abre
+
+Doble clic en `iniciar.bat`. Levanta el servidor local, abre la ventana
+1280x760 sobre Edge en modo aplicación y pinta la barra de título del mismo
+color que la interfaz.
+
+Para probar solo la interfaz en el navegador:
+
+```bat
+python servidor.py
+:: abrir http://127.0.0.1:8765/
+```
 
 ## Requisitos
 
@@ -54,17 +68,38 @@ python lanzar_cli.py --version 26.3 --user <tu_nombre> --ram 4096
 
 ```
 nucleo/mojang.py    manifiesto, descargas, reglas, classpath, arranque
+nucleo/perfiles.py  perfiles: versión, RAM, carpeta, servidor
+nucleo/estado.py    latido del servidor y procesos vivos
+servidor.py         API local en 127.0.0.1 y estáticos de ui/
+ventana.py          ventana de Edge en modo app, sin marco visible
+iniciar.bat         abre todo con doble clic
 lanzar_cli.py       prueba del motor desde consola
-ui/                 interfaz (HTML/CSS sobre WebView2)
+ui/                 HTML, CSS y JS (fondo, tipografía, perfiles)
+ui/fuentes/         Marcellus, Manrope, JetBrains Mono (no se versionan)
 docs/               reglas de uso, arquitectura y hoja de ruta
-pruebas/            pruebas del motor
-herramientas/       scripts auxiliares
+pruebas/            23 pruebas del motor, perfiles y protocolo
+herramientas/       revisión previa a publicar
 datos/              descargas y partidas (no se versiona)
 ```
+
+## Fondo
+
+La interfaz usa `ui/fondo.png` si existe y cae a un fondo de papel si no.
+No se versiona: es arte del usuario. `ui/fondo.mp4` también se detecta, pero
+la animación sutil (motas de tinta, pulso del servidor) ya la hace el CSS.
 
 ## Licencia
 
 MIT. Ver [LICENSE](LICENSE).
+
+## Documentación
+
+- [docs/ESTILO.md](docs/ESTILO.md) — sistema visual completo, tokens y prompts
+  para reproducir el estilo en cualquier chat.
+- [docs/LEGAL.md](docs/LEGAL.md) — reglas de uso de Mojang y estrategia de
+  publicación.
+- [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) — capas y flujo de arranque.
+- [docs/HOJA-DE-RUTA.md](docs/HOJA-DE-RUTA.md) — qué está hecho y qué sigue.
 
 El código es propio. Minecraft es una marca de Mojang Studios / Microsoft.
 Este proyecto no está afiliado a ellos. Antes de publicar o distribuir, lee

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FocusCraft</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<div id="fondo" aria-hidden="true"></div>
+<div id="tinta" aria-hidden="true"></div>
+
+<header class="marca">
+  <span class="marca-nombre">FocusCraft</span>
+  <span class="marca-linea"></span>
+  <span class="marca-sub">Java Edition</span>
+</header>
+
+<nav class="perfiles" id="perfiles" aria-label="Perfiles"></nav>
+
+<main class="centro">
+  <div class="aro" aria-hidden="true"></div>
+  <h1 id="titulo" class="titulo">DiosesMC</h1>
+  <p id="meta" class="meta">26.3 &nbsp;·&nbsp; protocolo 777 &nbsp;·&nbsp; 6 GB</p>
+
+  <button id="jugar" class="jugar" type="button">
+    <span id="jugar-texto">Jugar</span>
+  </button>
+
+  <p id="aviso" class="aviso" role="status" aria-live="polite"></p>
+</main>
+
+<footer class="barra">
+  <span class="dato"><em>RAM</em> <b id="barra-ram">6 GB</b></span>
+  <span class="dato"><em>JAVA</em> <b id="barra-java">jdk-25</b></span>
+  <span class="dato separador"></span>
+  <span class="dato servidor">
+    <i id="punto" class="punto"></i>
+    <b id="barra-host">diosesmc.net</b>
+    <span id="barra-servidor" class="tenue">consultando…</span>
+  </span>
+  <span class="dato empuje"></span>
+  <span class="dato tenue" id="barra-hora"></span>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
