@@ -48,6 +48,22 @@ REGLAS
 - Si la Lenovo tiene 8 GB de RAM y el servidor no arranca, abri
   ~/FocusCraft/Servidor/user_jvm_args.txt y cambia -Xmx5G por -Xmx3G.
 
+QUE NO SE DUERMA
+----------------
+Si es una notebook, al cerrar la tapa se suspende: el servidor se cae y el
+tunel queda colgado. Antes de irte dejala enchufada y revisa:
+
+    Configuracion > Energia > Suspension automatica: Apagado
+    Configuracion > Energia > Al cerrar la tapa: No hacer nada
+
+O por terminal:
+
+    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'
+    gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type 'nothing'
+
+Con la pantalla apagada alcanza; el servidor sigue escribiendo el mundo.
+
+
 CUANDO VUELVAS A WINDOWS
 ------------------------
 Copia ~/FocusCraft/Servidor/world a la PC de siempre, a la misma ruta
