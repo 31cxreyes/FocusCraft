@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FocusCraft · Servidor</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body data-fase="apagado">
+  <header class="cabecera">
+    <div class="marca">
+      <span class="punto" id="punto"></span>
+      <span class="marca-fuerte">FocusCraft</span>
+      <span class="marca-sep">/</span>
+      <span class="marca-suave">servidor</span>
+    </div>
+    <span class="sello" id="sello">conectando</span>
+  </header>
+
+  <main class="cuerpo">
+    <section class="latido">
+      <p class="fase" id="fase">APAGADO</p>
+      <h1 class="titulo" id="titulo">El mundo está dormido</h1>
+      <p class="meta" id="meta">Prendé el servidor para que se conecten.</p>
+
+      <div class="cuadricula">
+        <div class="dato">
+          <span class="dato-rotulo">Jugadores</span>
+          <span class="dato-valor" id="jugadores">—</span>
+        </div>
+        <div class="dato">
+          <span class="dato-rotulo">Ping</span>
+          <span class="dato-valor" id="ping">—</span>
+        </div>
+        <div class="dato">
+          <span class="dato-rotulo">Arriba hace</span>
+          <span class="dato-valor" id="uptime">—</span>
+        </div>
+        <div class="dato">
+          <span class="dato-rotulo">Playit</span>
+          <span class="dato-valor" id="agente">—</span>
+          <button type="button" id="agente-boton" class="enlace-mini oculto">prender túnel</button>
+        </div>
+      </div>
+
+      <div class="acciones">
+        <button type="button" id="prender" class="boton solido">Prender servidor</button>
+        <button type="button" id="apagar" class="boton contorno">Apagar servidor</button>
+      </div>
+      <button type="button" id="forzar" class="peligro oculto">
+        Detener de golpe (sin guardar)
+      </button>
+      <p class="aviso" id="aviso" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="direccion">
+      <div class="direccion-caja">
+        <p class="rotulo">Para tu amigo</p>
+        <button type="button" class="copia" id="copiar" title="Copiar la dirección">
+          cried-opening.tun.ply.gg
+        </button>
+      </div>
+      <div class="direccion-caja corta">
+        <p class="rotulo">Vos</p>
+        <p class="local">localhost</p>
+      </div>
+    </section>
+
+    <section class="registro">
+      <div class="registro-cabeza">
+        <span class="rotulo">Últimas líneas</span>
+        <span class="pista" id="log-meta"></span>
+      </div>
+      <pre class="caja-log" id="log"></pre>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

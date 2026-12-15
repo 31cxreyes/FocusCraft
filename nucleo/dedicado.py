@@ -249,8 +249,14 @@ def comando(raiz: Path) -> list[str]:
             f"@{args.resolve()}", "nogui"]
 
 
-def arrancar(raiz: Path, registro: Path | None = None) -> subprocess.Popen:
-    """Prende el servidor sin ventana y devuelve el proceso."""
+def arrancar(raiz: Path, registro: Path | None = None,
+             entrada: bool = False) -> subprocess.Popen:
+    """Prende el servidor sin ventana y devuelve el proceso.
+
+    Con ``entrada=True`` deja la consola conectada a un tubo para poder mandar
+    ``stop`` después; sin eso el proceso no tiene de dónde leer y hay que
+    matarlo (y el mundo pierde lo último que no se guardó).
+    """
     raiz = Path(raiz).resolve()
     dir_servidor = raiz_servidor(raiz)
     orden = comando(raiz)
@@ -259,11 +265,15 @@ def arrancar(raiz: Path, registro: Path | None = None) -> subprocess.Popen:
     salida = open(log, "ab", buffering=0)
     entorno = dict(os.environ)
     entorno["JAVA_TOOL_OPTIONS"] = ""
-    proceso = subprocess.Popen(orden, cwd=str(dir_servidor), stdout=salida,
-                               stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                               env=entorno,
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    proceso = subprocess.Popen(
+        orden, cwd=str(dir_servidor), stdout=salida,
+        stderr=subprocess.STDOUT,
+        stdin=subprocess.PIPE if entrada else subprocess.DEVNULL,
+        env=entorno,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
     proceso.registro = log  # type: ignore[attr-defined]
+    proceso.salida = salida  # type: ignore[attr-defined]
     return proceso
 
 

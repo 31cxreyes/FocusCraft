@@ -21,6 +21,11 @@ PUERTO = 25565
 AGENTE = "playitd.exe"
 
 
+def agente_corriendo() -> bool:
+    """True si el agente de playit está vivo."""
+    return _proceso(AGENTE)
+
+
 def _proceso(nombre: str) -> bool:
     if os.name != "nt":
         return False

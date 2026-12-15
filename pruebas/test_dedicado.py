@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -94,6 +95,34 @@ class Configuracion(unittest.TestCase):
         r = dedicado.resumen(self.raiz)
         self.assertEqual(r["puerto"], dedicado.PUERTO)
         self.assertFalse(r["instalado"])
+
+
+class Arranque(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.raiz = Path(self.tmp.name)
+        (self.raiz / "cache").mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _argumentos(self, entrada):
+        with mock.patch.object(dedicado, "comando", return_value=["java", "nogui"]), \
+             mock.patch.object(dedicado.subprocess, "Popen") as popen:
+            popen.return_value = mock.MagicMock()
+            proceso = dedicado.arrancar(self.raiz, entrada=entrada)
+        proceso.salida.close()
+        return popen.call_args.kwargs
+
+    def test_entrada_deja_tubo_para_stop(self):
+        self.assertEqual(self._argumentos(True)["stdin"], dedicado.subprocess.PIPE)
+
+    def test_sin_entrada_no_hay_consola(self):
+        self.assertEqual(self._argumentos(False)["stdin"], dedicado.subprocess.DEVNULL)
+
+    def test_sin_ventana(self):
+        banderas = self._argumentos(True)["creationflags"]
+        self.assertEqual(banderas, getattr(dedicado.subprocess, "CREATE_NO_WINDOW", 0))
 
 
 if __name__ == "__main__":

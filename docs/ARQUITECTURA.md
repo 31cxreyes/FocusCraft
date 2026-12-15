@@ -125,6 +125,40 @@ esté abierta y la casilla `auto` marcada; el filtro es local y colorea `WARN` y
 El proceso del cliente se lanza con `CREATE_NO_WINDOW`: antes Java abría una
 consola de Windows Terminal aparte porque es un ejecutable de consola.
 
+## Panel del servidor
+
+`panel.py` es una ventana aparte, sin relación con el launcher grande. Levanta
+su propio HTTP en un puerto libre desde 8799, sirve `panel/` y abre Edge en modo
+`--app` a 560×660 con perfil propio (`datos/navegador-panel`). Cerrar la ventana
+apaga el panel, no el mundo: el servidor de Java queda vivo.
+
+`nucleo/control.py` es el que manda:
+
+| fase | cómo se calcula |
+| --- | --- |
+| `apagado` | no responde el puerto y no hay proceso |
+| `arrancando` | hay proceso (propio o externo) pero el puerto no contesta |
+| `arriba` | el Server List Ping de `localhost:25565` responde |
+| `deteniendo` | se mandó `stop` y el proceso todavía no terminó |
+
+El arranque usa `dedicado.arrancar(..., entrada=True)`, que deja `stdin=PIPE`
+para escribir `stop\n` y que el mundo se guarde. Si el servidor lo prendió otro
+(consola, bat viejo), se detecta por `Win32_Process` con
+`CommandLine like '*servidor-create*'`; en ese caso no hay tubo y solo queda
+`POST /api/detener {"forzar": true}`, que avisa que no guarda.
+
+Antes de prender el servidor, `control.agente()` levanta `playitd.exe` si está
+apagado, con el secreto de `%LOCALAPPDATA%\playit_gg\playit.toml` y el log en
+`datos/playit/daemon.log`. Así el túnel vuelve solo y el panel muestra
+`Playit conectado/apagado` con un enlace para levantarlo a mano.
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| GET | `/api/estado` | fase, jugadores, ping, uptime, playit y cola del log |
+| POST | `/api/iniciar` | levanta playit y el dedicado; no espera el `Done` |
+| POST | `/api/detener` | `stop` por stdin; con `forzar` mata un proceso externo |
+| POST | `/api/agente` | levanta solo el agente de playit |
+
 ## Decisiones
 
 - **Cero dependencias externas** en el motor: solo biblioteca estándar.
