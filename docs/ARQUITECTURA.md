@@ -152,6 +152,23 @@ apagado, con el secreto de `%LOCALAPPDATA%\playit_gg\playit.toml` y el log en
 `datos/playit/daemon.log`. Así el túnel vuelve solo y el panel muestra
 `Playit conectado/apagado` con un enlace para levantarlo a mano.
 
+### Apagar un servidor prendido fuera del panel
+
+Un servidor lanzado por `servidor-oculto.py` no tiene tubo de entrada: no hay
+dónde escribir `stop` y `taskkill` se lleva los chunks sin escribir. Para esos
+casos está `herramientas/parada/`:
+
+```
+datos\java\jdk-17\bin\java.exe --add-modules jdk.attach ^
+  -cp herramientas\parada Cargador <pid> herramientas\parada\agente.jar
+```
+
+`Cargador` se pega a la JVM por el Attach API y le entrega `Agente`, que llama a
+`System.exit(0)`. Eso dispara el shutdown hook del dedicado, que guarda jugadores,
+mundos y las cuatro dimensiones. El log lo confirma con `Stopping server` y
+`All dimensions are saved`. Necesita el JDK de `datos/java/jdk-17` porque el JRE
+del juego no trae `jdk.attach`; el `runtime` sí.
+
 | Método | Ruta | Qué hace |
 |---|---|---|
 | GET | `/api/estado` | fase, jugadores, ping, uptime, playit y cola del log |
