@@ -56,6 +56,7 @@
     <button type="button" class="pestana activa" data-panel="mundos" role="tab">Mundos</button>
     <button type="button" class="pestana" data-panel="servidores" role="tab">Servidores</button>
     <button type="button" class="pestana" data-panel="mods" role="tab">Mods</button>
+    <button type="button" class="pestana" data-panel="registro" role="tab">Registro</button>
     <button type="button" class="pestana" data-panel="ajustes" role="tab">Ajustes</button>
   </div>
 
@@ -96,6 +97,28 @@
     <p class="pista" id="mods-estado"></p>
     <div class="lista-tarjetas" id="lista-mods"></div>
     <p class="pista" id="mods-amigo"></p>
+  </div>
+
+  <div class="vista" id="vista-registro">
+    <div class="vista-cabeza">
+      <span class="rotulo" id="log-resumen">registro</span>
+      <div class="vista-botones">
+        <select id="log-fuente" class="mini">
+          <option value="juego">Juego</option>
+          <option value="arranque">Arranque</option>
+          <option value="servidor">Servidor</option>
+        </select>
+        <button type="button" class="mini" id="log-refrescar">Refrescar</button>
+      </div>
+    </div>
+    <div class="fila fila-log">
+      <input id="log-filtro" placeholder="filtrar líneas…" autocomplete="off" spellcheck="false">
+      <label class="mini casilla">
+        <input id="log-auto" type="checkbox" checked>
+        <span>auto</span>
+      </label>
+    </div>
+    <pre class="caja-log" id="caja-log"></pre>
   </div>
 
   <div class="vista" id="vista-ajustes">

@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 
-from nucleo import catalogo, estado, gpu, java, mundos, salud, servidores, shaders
+from nucleo import catalogo, estado, gpu, java, mundos, registro, salud, servidores, shaders
 from nucleo import paquete as paquetes
 from nucleo.cuenta import Cuenta
 from nucleo.estado import Procesos, latido, modalidad
@@ -276,6 +276,18 @@ class Manejador(BaseHTTPRequestHandler):
                     "resumen": gpu.resumen(lista, preferido, actual),
                     "java": str(exe) if exe else "",
                 })
+                return
+
+            if ruta == "/api/log":
+                ident = (consulta.get("instancia") or [""])[0]
+                instancias.obtener(ident)
+                fuente = (consulta.get("fuente") or ["juego"])[0]
+                try:
+                    lineas = int((consulta.get("lineas") or [registro.LINEAS])[0])
+                except ValueError:
+                    lineas = registro.LINEAS
+                datos = registro.leer(DATOS, ident, fuente, lineas)
+                self._json({"ok": True, **datos, "resumen": registro.resumen(datos)})
                 return
 
             if ruta == "/api/salud":

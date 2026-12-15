@@ -106,6 +106,25 @@ Se aplica al elegir (`POST /api/gpu`) y otra vez antes de lanzar, porque el
 runtime puede cambiar si la instancia cambia de versión. Sin privilegios de
 administrador: es `HKCU`, del usuario.
 
+## Registro
+
+La pestaña **Registro** lee la cola de tres archivos, sin abrirlos para
+escritura y sin bloquearlos aunque el juego esté escribiendo:
+
+| fuente | archivo |
+| --- | --- |
+| `juego` | `instancias/<id>/juego/logs/latest.log` |
+| `arranque` | `instancias/<id>/juego/logs/arranque.log` (stdout del proceso) |
+| `servidor` | `cache/servidor.log` |
+
+`nucleo/registro.py` se salta a los últimos 64 KB, descarta la primera línea
+partida y devuelve como mucho 2000. La UI refresca cada 3 s mientras la pestaña
+esté abierta y la casilla `auto` marcada; el filtro es local y colorea `WARN` y
+`ERROR` sin interpretar nada.
+
+El proceso del cliente se lanza con `CREATE_NO_WINDOW`: antes Java abría una
+consola de Windows Terminal aparte porque es un ejecutable de consola.
+
 ## Decisiones
 
 - **Cero dependencias externas** en el motor: solo biblioteca estándar.
@@ -136,6 +155,7 @@ administrador: es `HKCU`, del usuario.
 | POST | `/api/shaders` | prende/apaga y baja el pack si falta |
 | GET | `/api/gpu?instancia=` | placas detectadas, preferida y nivel actual |
 | POST | `/api/gpu` | escribe la preferencia (`gpu` vacío = automático) |
+| GET | `/api/log?instancia=&fuente=&lineas=` | cola del registro, solo lectura |
 | GET | `/api/servidores?instancia=` | servidores guardados |
 | GET | `/api/servidor?host=&puerto=` | latido real |
 | POST | `/api/jugar` | prepara y arranca en un hilo |

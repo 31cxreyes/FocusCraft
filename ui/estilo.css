@@ -290,6 +290,28 @@ body::after {
 .hero-salud { margin-top: 10px; min-height: 12px; }
 .hero-salud[data-estado="arriba"] { color: var(--tinta); }
 .hero-salud[data-estado="abajo"] { color: var(--gris); opacity: 0.75; }
+
+/* ------------------------------------------------------------------ registro */
+.fila-log { margin-top: 10px; align-items: stretch; }
+.casilla {
+  display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto;
+  padding: 0 9px; cursor: pointer;
+}
+.casilla input { accent-color: var(--sangre); margin: 0; }
+.vista-botones select.mini { padding: 5px 4px; letter-spacing: 0.1em; }
+.caja-log {
+  flex: 1; min-height: 0; overflow-y: auto; margin: 10px -6px 0; padding: 9px 10px;
+  background: rgba(10, 10, 10, 0.92); color: #d9d6d0;
+  font-family: var(--mono); font-size: 9px; line-height: 1.55;
+  white-space: pre-wrap; word-break: break-word;
+  border: 1px solid rgba(10, 10, 10, 0.9);
+}
+.caja-log::-webkit-scrollbar { width: 3px; }
+.caja-log::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); }
+.caja-log .ln { display: block; }
+.caja-log .ln-warn { color: #d9b26a; }
+.caja-log .ln-error { color: #e07b72; }
+.caja-log .ln-info { color: #b9b5ae; }
 .fila-acciones { display: flex; gap: 8px; margin-top: auto; padding-top: 14px; }
 
 /* ------------------------------------------------------------------- modal */

@@ -17,6 +17,8 @@ const S = {
   cuenta: {},
   paquete: null,
   gpus: [],
+  logLineas: [],
+  relojLog: null,
 };
 
 async function pedir(ruta) {
@@ -163,6 +165,8 @@ async function seleccionar(id) {
   pintarBoton("jugar", null);
   aviso("");
   await Promise.all([cargarMundos(), cargarServidores(), cargarPaquete()]);
+  S.logLineas = [];
+  if ($("vista-registro").classList.contains("activa")) cargarLog();
   consultarEstado();
 }
 
@@ -760,6 +764,71 @@ async function guardarGpu() {
   }
 }
 
+// ------------------------------------------------------------------ registro
+function nivelDe(linea) {
+  if (/\/ERROR\]/.test(linea) || /\/FATAL\]/.test(linea)) return "ln-error";
+  if (/\/WARN\]/.test(linea)) return "ln-warn";
+  if (/\/INFO\]/.test(linea)) return "ln-info";
+  return "";
+}
+
+function pintarLog() {
+  const caja = $("caja-log");
+  const filtro = ($("log-filtro").value || "").trim().toLowerCase();
+  const lineas = filtro
+    ? S.logLineas.filter((l) => l.toLowerCase().includes(filtro))
+    : S.logLineas;
+  const alFinal = caja.scrollHeight - caja.scrollTop - caja.clientHeight < 40;
+  caja.textContent = "";
+  if (!lineas.length) {
+    const sp = document.createElement("span");
+    sp.className = "ln";
+    sp.textContent = S.logLineas.length
+      ? "ninguna línea coincide con el filtro"
+      : "todavía no hay registro · jugá y volvé a mirar";
+    caja.appendChild(sp);
+    return;
+  }
+  const trozo = document.createDocumentFragment();
+  lineas.forEach((texto) => {
+    const sp = document.createElement("span");
+    sp.className = `ln ${nivelDe(texto)}`.trim();
+    sp.textContent = texto || " ";
+    trozo.appendChild(sp);
+  });
+  caja.appendChild(trozo);
+  if (alFinal) caja.scrollTop = caja.scrollHeight;
+}
+
+async function cargarLog(silencioso = false) {
+  if (!S.activa) return;
+  const fuente = $("log-fuente").value;
+  try {
+    const d = await pedir(
+      `/api/log?instancia=${encodeURIComponent(S.activa.id)}&fuente=${fuente}&lineas=400`);
+    S.logLineas = d.lineas || [];
+    $("log-resumen").textContent = d.resumen || "registro";
+    pintarLog();
+  } catch (e) {
+    if (!silencioso) aviso(String(e.message), true);
+  }
+}
+
+function pararRelojLog() {
+  if (S.relojLog) {
+    clearInterval(S.relojLog);
+    S.relojLog = null;
+  }
+}
+
+function arrancarRelojLog() {
+  pararRelojLog();
+  if (!$("log-auto").checked) return;
+  S.relojLog = setInterval(() => {
+    if (S.activa && $("vista-registro").classList.contains("activa")) cargarLog(true);
+  }, 3000);
+}
+
 // ------------------------------------------------------------------ modal
 function abrirModal() {
   $("modal-nueva").hidden = false;
@@ -850,6 +919,12 @@ function conectarEventos() {
       p.classList.add("activa");
       $(`vista-${p.dataset.panel}`).classList.add("activa");
       if (p.dataset.panel === "ajustes" && S.activa) cargarGpu();
+      if (p.dataset.panel === "registro") {
+        if (S.activa) cargarLog();
+        arrancarRelojLog();
+      } else {
+        pararRelojLog();
+      }
     });
   });
 
@@ -861,6 +936,10 @@ function conectarEventos() {
   $("ajuste-shaders").addEventListener("change", alternarShaders);
   $("ajuste-gpu").addEventListener("change", guardarGpu);
   $("gpu-detectar").addEventListener("click", () => cargarGpu(true));
+  $("log-refrescar").addEventListener("click", () => cargarLog());
+  $("log-fuente").addEventListener("change", () => cargarLog());
+  $("log-filtro").addEventListener("input", pintarLog);
+  $("log-auto").addEventListener("change", arrancarRelojLog);
   $("mods-instalar").addEventListener("click", instalarPaquete);
   $("mods-carpeta").addEventListener("click", async () => {
     if (!S.activa) return;

@@ -407,7 +407,8 @@ class Version:
         registro.parent.mkdir(parents=True, exist_ok=True)
         with open(registro, "wb") as salida:
             return subprocess.Popen(orden, cwd=str(juego), env=entorno,
-                                    stdout=salida, stderr=subprocess.STDOUT)
+                                    stdout=salida, stderr=subprocess.STDOUT,
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 def _rellenar(texto: str, valores: dict) -> str:
