@@ -106,7 +106,20 @@ function pintarHero() {
   $("ajuste-destino").value = (i.destino || {}).tipo || "menu";
   pintarValorDestino();
   pintarJava();
+  mirarSalud();
   document.title = `${i.nombre} · FocusCraft`;
+}
+
+async function mirarSalud() {
+  const nodo = $("hero-salud");
+  if (!nodo) return;
+  try {
+    const d = await pedir("/api/salud");
+    nodo.textContent = d.resumen || "";
+    nodo.dataset.estado = d.local && d.local.online ? "arriba" : "abajo";
+  } catch {
+    nodo.textContent = "";
+  }
 }
 
 function pintarJava() {
@@ -924,6 +937,7 @@ async function iniciar() {
     const inicial = S.instancias.find((i) => i.id === S.ajustes.ultima) || S.instancias[0];
     if (inicial) await seleccionar(inicial.id);
     else abrirModal();
+    setInterval(() => { if (S.activa) mirarSalud(); }, 45000);
   } catch (e) {
     aviso("sin conexión con el motor", true);
     console.error(e);

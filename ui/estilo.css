@@ -286,6 +286,9 @@ body::after {
 }
 .fila > input, .fila > select { flex: 1; }
 .pista { margin: 6px 0 0; font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.1em; color: var(--gris); }
+.hero-salud { margin-top: 10px; min-height: 12px; }
+.hero-salud[data-estado="arriba"] { color: var(--tinta); }
+.hero-salud[data-estado="abajo"] { color: var(--gris); opacity: 0.75; }
 .fila-acciones { display: flex; gap: 8px; margin-top: auto; padding-top: 14px; }
 
 /* ------------------------------------------------------------------- modal */

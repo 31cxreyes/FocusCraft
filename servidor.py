@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 
-from nucleo import catalogo, estado, java, mundos, servidores, shaders
+from nucleo import catalogo, estado, java, mundos, salud, servidores, shaders
 from nucleo import paquete as paquetes
 from nucleo.cuenta import Cuenta
 from nucleo.estado import Procesos, latido, modalidad
@@ -241,6 +241,11 @@ class Manejador(BaseHTTPRequestHandler):
                     "instalado": paquetes.instalado(juego),
                     "fase": fases.get(f"paquete-{ident}"),
                 })
+                return
+
+            if ruta == "/api/salud":
+                datos = salud.panorama(DATOS)
+                self._json({"ok": True, **datos, "resumen": salud.resumen(datos)})
                 return
 
             if ruta == "/api/shaders":
