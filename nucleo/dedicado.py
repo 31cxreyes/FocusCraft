@@ -40,6 +40,7 @@ CLIENTE = (
     "jade",
     "jei-",
     "journeymap",
+    "justenoughresources",
     "mousetweaks",
     "oculus",
     "searchables",

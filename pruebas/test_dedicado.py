@@ -17,12 +17,16 @@ class FiltroDeMods(unittest.TestCase):
     def test_jar_de_cliente(self):
         for nombre in ("embeddium-0.3.31+mc1.20.1.jar", "jei-1.20.1-forge-15.75.jar",
                        "Jade-1.20.1-Forge-11.13.3.jar", "e4mc-forge-6.2.3.jar",
-                       "Falling leaves 1_20_1-1.0.jar"):
+                       "Falling leaves 1_20_1-1.0.jar",
+                       "JustEnoughResources-1.20.1-1.4.0.247.jar"):
             self.assertTrue(dedicado.es_cliente(Path(nombre)), nombre)
 
     def test_jar_compartido(self):
         for nombre in ("create-1.20.1-6.0.8.jar", "waystones-forge-1.20.1-14.1.21.jar",
-                       "modernfix-forge-5.28.9+mc1.20.1.jar", "canary-mc1.20.1-0.3.3.jar"):
+                       "modernfix-forge-5.28.9+mc1.20.1.jar", "canary-mc1.20.1-0.3.3.jar",
+                       "AdvancedLootInfo-forge-1.20.1-2.6.0.jar",
+                       "AdvancedCoreInfo-forge-1.20.1-1.6.0.jar",
+                       "jecalculation-forge-1.20.1-4.0.4.jar"):
             self.assertFalse(dedicado.es_cliente(Path(nombre)), nombre)
 
 
