@@ -1,0 +1,54 @@
+FOCUSCRAFT EN UBUNTU
+====================
+
+La Lenovo tiene Ubuntu, asi que el paquete de Windows no corre ahi. Esto es
+lo mismo pero para Linux: el mundo y los 72 mods se copian del pendrive, el
+Java 17 de Linux y el agente de playit vienen aca adentro.
+
+INSTALAR (una sola vez)
+-----------------------
+1. Abri una terminal en la Lenovo.
+2. Mira como se llama la carpeta del pendrive:
+
+       ls /media/$USER
+
+3. Corre el instalador (cambia MINT-SETUP si el pendrive tiene otro nombre):
+
+       bash /media/$USER/MINT-SETUP/Para-Ubuntu/instalar.sh
+
+Copia todo a ~/FocusCraft. Tarda unos minutos porque son 700 MB por USB.
+
+ARRANCAR
+--------
+       ~/FocusCraft/iniciar.sh
+
+Queda corriendo aunque cierres la terminal. La primera vez tarda unos 40
+segundos en escribir "Done" en el log.
+
+La direccion para tus amigos no cambia:
+
+       cried-opening.tun.ply.gg     puerto 25565
+
+VER COMO VA
+-----------
+       ~/FocusCraft/estado.sh
+
+APAGAR
+------
+       ~/FocusCraft/apagar.sh
+
+Le pide al servidor que se cierre bien, guarda a los jugadores y las cuatro
+dimensiones, y despues cierra el tunel. Recien ahi apagas la PC.
+
+REGLAS
+------
+- Un servidor y un tunel a la vez. Si esto corre en la Lenovo, no lo prendas
+  en la PC de escritorio: el mismo mundo abierto en dos lados se pisa.
+- El mundo vive en ~/FocusCraft/Servidor/world.
+- Si la Lenovo tiene 8 GB de RAM y el servidor no arranca, abri
+  ~/FocusCraft/Servidor/user_jvm_args.txt y cambia -Xmx5G por -Xmx3G.
+
+CUANDO VUELVAS A WINDOWS
+------------------------
+Copia ~/FocusCraft/Servidor/world a la PC de siempre, a la misma ruta
+Servidor\world, antes de prender nada.

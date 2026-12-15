@@ -191,6 +191,26 @@ la vez**. Al volver, se copia `Servidor\world` de la PC prestada antes de
 prender el dedicado local, o el mundo se abre en dos lados y se pisan los
 chunks.
 
+### Servidor portable en Ubuntu
+
+La Lenovo corre Ubuntu, así que el paquete de Windows no sirve ahí. En el
+pendrive va `Para-Ubuntu/` con el JDK 17 de Adoptium para Linux x64, el agente
+`playit-linux-amd64` y cuatro scripts (`herramientas/portable/linux/`):
+
+- `instalar.sh` copia `Servidor` a `~/FocusCraft`, descomprime el JDK, deja el
+  `playit.toml` y marca los scripts. El mundo y los mods viajan en el mismo
+  pendrive, así que no hay que bajar 700 MB.
+- `iniciar.sh` levanta el túnel y el Forge con `unix_args.txt` —Forge deja
+  `win_args` y `unix_args` en la misma carpeta— usando `nohup`, así que el
+  proceso sobrevive al cierre de la terminal. Guarda el pid en `servidor.pid`.
+- `apagar.sh` manda `SIGTERM` al pid: la JVM corre su shutdown hook, guarda a
+  los jugadores y las cuatro dimensiones, y recién ahí cierra el túnel. En
+  Linux no hace falta el agente de attach que usa Windows.
+- `estado.sh` muestra pid, túnel y las últimas líneas del log.
+
+El mundo es el mismo archivo en las dos plataformas; solo cambia el Java y el
+binario de playit.
+
 | Método | Ruta | Qué hace |
 |---|---|---|
 | GET | `/api/estado` | fase, jugadores, ping, uptime, playit y cola del log |
