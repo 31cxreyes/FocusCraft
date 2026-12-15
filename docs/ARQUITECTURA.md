@@ -70,8 +70,9 @@ datos/
 ```
 
 `instancias.json` guarda por instancia: nombre, versión, RAM, ancho, alto,
-destino (`menu`, `mundo` o `servidor` con su valor), nota y `shaders`
-(interruptor). Si existe el viejo `perfiles.json`, se migra una sola vez.
+destino (`menu`, `mundo` o `servidor` con su valor), nota, `shaders`
+(interruptor) y `graficos` (id de la placa elegida, vacío = automático). Si
+existe el viejo `perfiles.json`, se migra una sola vez.
 
 ## Shaders
 
@@ -85,6 +86,25 @@ juego: escribe `config/oculus.properties`.
 Se aplica al instante desde Ajustes (`POST /api/shaders`) y otra vez antes de
 lanzar (`sincronizar`), por si el juego estaba abierto y reescribió la config
 al cerrarse. Si la descarga falla, el juego arranca igual sin shaders.
+
+## Gráficos
+
+Windows elige la placa **por ejecutable**, no por juego, en:
+
+```
+HKCU\Software\Microsoft\DirectX\UserGpuPreferences
+    <ruta de java.exe>  =  "GpuPreference=2;"   alto rendimiento (dedicada)
+    <ruta de java.exe>  =  "GpuPreference=1;"   ahorro de energía (integrada)
+```
+
+`nucleo/gpu.py` lista las placas con `Win32_VideoController`, las clasifica en
+`dedicada` / `integrada` / `otra` y escribe esa clave para `java.exe` y
+`javaw.exe` del runtime de la instancia. El selector guarda el id en
+`graficos`; vacío borra la clave y deja decidir a Windows.
+
+Se aplica al elegir (`POST /api/gpu`) y otra vez antes de lanzar, porque el
+runtime puede cambiar si la instancia cambia de versión. Sin privilegios de
+administrador: es `HKCU`, del usuario.
 
 ## Decisiones
 
@@ -114,6 +134,8 @@ al cerrarse. Si la descarga falla, el juego arranca igual sin shaders.
 | GET | `/api/mundos?instancia=` | mundos reales de la instancia |
 | GET | `/api/shaders?instancia=` | pack instalado y si está activo |
 | POST | `/api/shaders` | prende/apaga y baja el pack si falta |
+| GET | `/api/gpu?instancia=` | placas detectadas, preferida y nivel actual |
+| POST | `/api/gpu` | escribe la preferencia (`gpu` vacío = automático) |
 | GET | `/api/servidores?instancia=` | servidores guardados |
 | GET | `/api/servidor?host=&puerto=` | latido real |
 | POST | `/api/jugar` | prepara y arranca en un hilo |

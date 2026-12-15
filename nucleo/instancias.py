@@ -169,6 +169,7 @@ class Instancias:
         item["mundos"] = str(self.juego(ident) / "saves")
         item.setdefault("destino", {"tipo": MENU, "valor": ""})
         item.setdefault("shaders", False)
+        item.setdefault("graficos", "")
         return item
 
     # ------------------------------------------------------------------ carpetas
@@ -225,6 +226,8 @@ class Instancias:
             instancia["nota"] = str(cambios["nota"])[:120]
         if "shaders" in cambios:
             instancia["shaders"] = bool(cambios["shaders"])
+        if "graficos" in cambios:
+            instancia["graficos"] = _limpio(str(cambios["graficos"]), 60)
 
         self._guardar()
         return self.obtener(ident)

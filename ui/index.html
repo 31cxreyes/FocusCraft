@@ -128,6 +128,16 @@
       <input id="ajuste-ram" type="range" min="1024" max="16384" step="512">
     </div>
     <div class="campo">
+      <label for="ajuste-gpu">Gráficos <b id="gpu-actual">automático</b></label>
+      <div class="fila">
+        <select id="ajuste-gpu">
+          <option value="">automático · decide Windows</option>
+        </select>
+        <button type="button" id="gpu-detectar" class="fantasma">Detectar</button>
+      </div>
+      <p class="pista" id="gpu-pista">elegí la placa dedicada si el juego va lento en pantalla completa</p>
+    </div>
+    <div class="campo">
       <div class="fila-entre">
         <label for="ajuste-shaders">Shaders <b id="shaders-estado">apagados</b></label>
         <label class="interruptor">

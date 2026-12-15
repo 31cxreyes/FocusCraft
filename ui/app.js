@@ -16,6 +16,7 @@ const S = {
   faltaJava: null,
   cuenta: {},
   paquete: null,
+  gpus: [],
 };
 
 async function pedir(ruta) {
@@ -698,6 +699,67 @@ async function alternarShaders(evento) {
   }
 }
 
+async function cargarGpu(forzar = false) {
+  if (!S.activa) return;
+  const sel = $("ajuste-gpu");
+  const boton = $("gpu-detectar");
+  if (forzar) {
+    boton.disabled = true;
+    boton.textContent = "Buscando…";
+  }
+  try {
+    const d = await pedir(`/api/gpu?instancia=${encodeURIComponent(S.activa.id)}`);
+    S.gpus = d.gpus || [];
+    sel.innerHTML = "";
+    const auto = document.createElement("option");
+    auto.value = "";
+    auto.textContent = "automático · decide Windows";
+    sel.appendChild(auto);
+    S.gpus.forEach((g) => {
+      const o = document.createElement("option");
+      o.value = g.id;
+      const vram = g.vram_gb ? ` · ${g.vram_gb} GB` : "";
+      o.textContent = `${g.nombre}${vram}`;
+      sel.appendChild(o);
+    });
+    const preferido = d.preferido || "";
+    if (preferido && S.gpus.some((g) => g.id === preferido)) sel.value = preferido;
+    else sel.value = "";
+    $("gpu-actual").textContent = preferido
+      ? (S.gpus.find((g) => g.id === preferido)?.tipo || "elegida")
+      : "automático";
+    $("gpu-pista").textContent = d.resumen || "no se detectaron gráficas";
+  } catch (e) {
+    sel.innerHTML = '<option value="">automático · decide Windows</option>';
+    $("gpu-actual").textContent = "automático";
+    $("gpu-pista").textContent = "no se pudo leer las gráficas";
+    if (forzar) aviso(String(e.message), true);
+  } finally {
+    boton.disabled = false;
+    boton.textContent = "Detectar";
+  }
+}
+
+async function guardarGpu() {
+  if (!S.activa) return;
+  const sel = $("ajuste-gpu");
+  const gpu = sel.value;
+  sel.disabled = true;
+  $("gpu-pista").textContent = "aplicando…";
+  try {
+    const d = await enviar("/api/gpu", { instancia: S.activa.id, gpu });
+    const nombre = gpu ? (S.gpus.find((g) => g.id === gpu)?.nombre || gpu) : "";
+    $("gpu-actual").textContent = gpu ? (S.gpus.find((g) => g.id === gpu)?.tipo || "elegida") : "automático";
+    $("gpu-pista").textContent = d.resumen || "";
+    aviso(gpu ? `${nombre} · reiniciá el juego si estaba abierto` : "gráficos en automático");
+  } catch (e) {
+    aviso(String(e.message), true);
+    await cargarGpu();
+  } finally {
+    sel.disabled = false;
+  }
+}
+
 // ------------------------------------------------------------------ modal
 function abrirModal() {
   $("modal-nueva").hidden = false;
@@ -787,6 +849,7 @@ function conectarEventos() {
       document.querySelectorAll(".vista").forEach((v) => v.classList.remove("activa"));
       p.classList.add("activa");
       $(`vista-${p.dataset.panel}`).classList.add("activa");
+      if (p.dataset.panel === "ajustes" && S.activa) cargarGpu();
     });
   });
 
@@ -796,6 +859,8 @@ function conectarEventos() {
   });
   $("ajuste-guardar").addEventListener("click", guardarAjustes);
   $("ajuste-shaders").addEventListener("change", alternarShaders);
+  $("ajuste-gpu").addEventListener("change", guardarGpu);
+  $("gpu-detectar").addEventListener("click", () => cargarGpu(true));
   $("mods-instalar").addEventListener("click", instalarPaquete);
   $("mods-carpeta").addEventListener("click", async () => {
     if (!S.activa) return;

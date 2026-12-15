@@ -285,6 +285,7 @@ body::after {
   outline: 1px solid var(--tinta); outline-offset: 3px;
 }
 .fila > input, .fila > select { flex: 1; }
+.fila > button { flex: 0 0 auto; padding: 7px 12px; }
 .pista { margin: 6px 0 0; font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.1em; color: var(--gris); }
 .hero-salud { margin-top: 10px; min-height: 12px; }
 .hero-salud[data-estado="arriba"] { color: var(--tinta); }

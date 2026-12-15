@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 
-from nucleo import catalogo, estado, java, mundos, salud, servidores, shaders
+from nucleo import catalogo, estado, gpu, java, mundos, salud, servidores, shaders
 from nucleo import paquete as paquetes
 from nucleo.cuenta import Cuenta
 from nucleo.estado import Procesos, latido, modalidad
@@ -62,6 +62,13 @@ def _dentro_de_datos(ruta: Path) -> bool:
 def _con_java(instancia: dict) -> dict:
     """La instancia con el Java que pide su version, para no duplicar la tabla."""
     return {**instancia, "java": catalogo.java_para(instancia["version"])}
+
+
+def _java_de(ident: str) -> Path | None:
+    """Ruta del java.exe que usaria esa instancia."""
+    instancia = instancias.obtener(ident)
+    elegido = java.elegir(DATOS, catalogo.java_para(instancia["version"]))
+    return Path(elegido["ruta"]) if elegido else None
 
 
 def _direccion(consulta: dict) -> str:
@@ -123,6 +130,13 @@ def _arrancar(ident: str) -> None:
         except shaders.FalloShaders as fallo:
             # el juego arranca igual; solo queda sin shaders
             _fase(ident, "shaders", str(fallo))
+
+        elegida = str(instancia.get("graficos") or "")
+        if elegida:
+            try:
+                gpu.aplicar(version.ruta_java(), elegida)
+            except gpu.FalloGpu as fallo:
+                _fase(ident, "graficos", str(fallo))
 
         sesion = None
         if instancias.ajustes.get("cuenta") == "microsoft":
@@ -240,6 +254,27 @@ class Manejador(BaseHTTPRequestHandler):
                     "compatible": instancia["version"] == esperado,
                     "instalado": paquetes.instalado(juego),
                     "fase": fases.get(f"paquete-{ident}"),
+                })
+                return
+
+            if ruta == "/api/gpu":
+                ident = (consulta.get("instancia") or [""])[0]
+                instancia = instancias.obtener(ident)
+                try:
+                    lista = gpu.detectar()
+                except gpu.FalloGpu as fallo:
+                    self._json({"ok": False, "motivo": str(fallo), "gpus": []})
+                    return
+                exe = _java_de(ident)
+                actual = gpu.leer(exe)["nivel"] if exe else 0
+                preferido = str(instancia.get("graficos") or "")
+                self._json({
+                    "ok": True,
+                    "gpus": lista,
+                    "preferido": preferido,
+                    "actual": actual,
+                    "resumen": gpu.resumen(lista, preferido, actual),
+                    "java": str(exe) if exe else "",
                 })
                 return
 
@@ -437,6 +472,23 @@ class Manejador(BaseHTTPRequestHandler):
             _fase(f"java-{mayor}", "bajando", f"Java {mayor}")
             threading.Thread(target=trabajo, daemon=True).start()
             return {"ok": True, "mayor": mayor}
+
+        if ruta == "/api/gpu":
+            ident = str(cuerpo.get("instancia", ""))
+            instancias.obtener(ident)
+            elegida = str(cuerpo.get("gpu", "") or "")
+            exe = _java_de(ident)
+            if exe is None:
+                return {"ok": False, "motivo": "no hay Java instalado para esa instancia"}
+            lista = gpu.detectar(refrescar=True)
+            if elegida:
+                gpu.aplicar(exe, elegida, lista)
+            else:
+                gpu.limpiar(exe)
+            instancias.ajustar(ident, {"graficos": elegida})
+            actual = gpu.leer(exe)["nivel"]
+            return {"ok": True, "preferido": elegida, "actual": actual,
+                    "resumen": gpu.resumen(lista, elegida, actual)}
 
         if ruta == "/api/shaders":
             ident = str(cuerpo.get("instancia", ""))
