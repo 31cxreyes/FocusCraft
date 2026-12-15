@@ -1,8 +1,9 @@
 """Compartir la instancia: paquete .mrpack y zip manual para un amigo.
 
 El .mrpack lo importan Modrinth App, Prism, ATLauncher y demas launchers
-modernos: ellos bajan los 86 mods solos. El zip manual trae los jars y el
-instalador de Forge para quien use el launcher oficial.
+modernos: ellos bajan los mods solos. Lo que no esta en Modrinth (o no esta
+pineado) viaja dentro del mismo .mrpack como `overrides/mods`. El zip manual
+trae los jars y el instalador de Forge para quien use el launcher oficial.
 """
 
 from __future__ import annotations
@@ -65,7 +66,13 @@ def _sha512(ruta: Path) -> str:
 
 
 def mrpack(raiz: Path, juego: Path, destino: Path, decir=None) -> dict:
-    """Escribe un .mrpack con los 86 mods y las dependencias de Forge."""
+    """Escribe un .mrpack con los mods pineados y sus dependencias de Forge.
+
+    Los jars que Modrinth no conoce (por ejemplo los que solo estan en
+    CurseForge) no se pueden listar como descarga, asi que van adentro del
+    paquete en ``overrides/mods``. Asi el amigo importa un solo archivo y no
+    tiene que cazar el jar que falta.
+    """
     say = decir or (lambda *a, **k: None)
     raiz, juego, destino = Path(raiz), Path(juego), Path(destino)
     elegidos = modrinth.resolver(list(paquete.PINES), paquete.MC, "forge")
@@ -93,6 +100,12 @@ def mrpack(raiz: Path, juego: Path, destino: Path, decir=None) -> dict:
     if faltan:
         raise FileNotFoundError("faltan jars en la instancia: " + ", ".join(faltan[:6]))
 
+    listados = {Path(a["path"]).name for a in archivos}
+    extras = [j for j in sorted((juego / "mods").glob("*.jar"))
+              if j.name not in listados]
+    if extras:
+        say("extras", f"{len(extras)} jars van dentro del paquete")
+
     indice = {
         "formatVersion": 1,
         "game": "minecraft",
@@ -107,9 +120,12 @@ def mrpack(raiz: Path, juego: Path, destino: Path, decir=None) -> dict:
     with zipfile.ZipFile(temporal, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("modrinth.index.json",
                    json.dumps(indice, indent=2, ensure_ascii=False))
+        for jar in extras:
+            z.write(jar, f"overrides/mods/{jar.name}")
     temporal.replace(destino)
     say("listo", destino.name)
-    return {"archivo": str(destino), "mods": len(archivos),
+    return {"archivo": str(destino), "mods": len(archivos) + len(extras),
+            "descargas": len(archivos), "extras": len(extras),
             "mb": round(destino.stat().st_size / (1024 * 1024), 2)}
 
 
