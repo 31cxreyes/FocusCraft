@@ -1,0 +1,51 @@
+SERVIDOR PORTABLE - FOCUSCRAFT
+==============================
+
+Esto es el servidor dedicado completo: mundo, 72 mods, Java 17, el tunel
+playit y las herramientas para apagarlo bien. Anda en cualquier PC con
+Windows 10/11 de 64 bits y 8 GB de RAM o mas. No hay que instalar nada.
+
+COMO PRENDERLO
+--------------
+1. Descomprimi el zip entero en una carpeta fija, por ejemplo C:\FocusCraft.
+   No lo dejes dentro de Descargas ni en un pendrive: el mundo escribe ahi.
+2. Doble clic en INICIAR.bat.
+3. La primera vez tarda unos 40 segundos en decir "Done". Es normal.
+4. Dejá la ventana abierta. Si la cerras a la fuerza, el mundo no se guarda.
+
+La direccion para tus amigos es la misma de siempre:
+
+    cried-opening.tun.ply.gg     puerto 25565
+
+El tunel (playitd.exe) lo prende el mismo INICIAR.bat, con el secreto que
+viene en playit\playit.toml. No hace falta tocar nada de playit.
+
+COMO APAGARLO
+-------------
+Doble clic en APAGAR.bat. Le pide al servidor que se cierre, guarda a los
+jugadores y las cuatro dimensiones (tarda 5-10 segundos) y despues cierra
+el tunel. Recien ahi podes apagar la PC.
+
+Tambien podes escribir "stop" en la ventana del servidor y Enter.
+
+REGLAS DE ORO
+-------------
+- Un solo servidor prendido a la vez. Si lo prendes en la Lenovo, no lo
+  prendas en la otra PC: el mismo mundo abierto en dos lados se pisa.
+- Un solo tunel a la vez. INICIAR.bat no duplica playitd si ya esta.
+- El mundo vive en Servidor\world, con DIM-1, DIM1 y las dimensiones de
+  mods adentro. No borres esa carpeta.
+
+CUANDO VUELVAS A LA PC DE SIEMPRE
+---------------------------------
+Antes de prender nada en la PC vieja, copiá la carpeta Servidor\world de
+esta PC a la misma ruta en la otra. Es la unica forma de no perder lo
+jugado mientras estabas afuera. El resto de la carpeta Servidor no cambia.
+
+SI ALGO NO ARRANCA
+------------------
+Mira Servidor\logs\latest.log: la ultima linea suele decir el motivo.
+- "Unsupported class file major version": estas usando otro Java. El bat
+  usa el que viene en java\, no el del sistema.
+- Falta de RAM: abri Servidor\user_jvm_args.txt y baja -Xmx5G a -Xmx4G.
+- El puerto 25565 ocupado: hay otro Minecraft prendido en esa PC.

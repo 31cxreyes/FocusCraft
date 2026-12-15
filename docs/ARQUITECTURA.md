@@ -169,6 +169,28 @@ mundos y las cuatro dimensiones. El log lo confirma con `Stopping server` y
 `All dimensions are saved`. Necesita el JDK de `datos/java/jdk-17` porque el JRE
 del juego no trae `jdk.attach`; el `runtime` sí.
 
+### Servidor portable para otra PC
+
+`herramientas/portable/` arma una carpeta autocontenida que se lleva el mundo a
+cualquier Windows sin instalar nada:
+
+```
+python herramientas\portable\armar.py --jdk "C:\ruta\al\jdk-17"
+```
+
+Junta `Servidor` (mundo, 72 mods, configs), `java` (Temurin 17), `playit` con el
+`playitd.exe` y el `playit.toml` del usuario, `parada` (agente y cargador), un
+`java-parada` recortado con `jlink --add-modules java.base,jdk.attach` y los dos
+.bat con su `LEEME.txt`. El `.bat` de arranque prende el túnel, comprueba que no
+haya otro servidor de esa carpeta vivo y llama al Forge con `nogui`. El de
+apagado busca el `java.exe` cuya línea de comandos contiene la carpeta, le
+entrega el agente y espera a que el proceso muera antes de cerrar el túnel.
+
+El túnel es el mismo secreto, así que **solo puede haber un playitd encendido a
+la vez**. Al volver, se copia `Servidor\world` de la PC prestada antes de
+prender el dedicado local, o el mundo se abre en dos lados y se pisan los
+chunks.
+
 | Método | Ruta | Qué hace |
 |---|---|---|
 | GET | `/api/estado` | fase, jugadores, ping, uptime, playit y cola del log |
