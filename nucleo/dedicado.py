@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 from . import forge, java
+from .entorno import sin_proxy
 
 MC = "1.20.1"
 FORGE = "47.4.28"
@@ -264,13 +265,13 @@ def arrancar(raiz: Path, registro: Path | None = None,
     log = registro or (raiz / "cache" / "servidor.log")
     log.parent.mkdir(parents=True, exist_ok=True)
     salida = open(log, "ab", buffering=0)
-    entorno = dict(os.environ)
-    entorno["JAVA_TOOL_OPTIONS"] = ""
+    ambiente = sin_proxy()
+    ambiente["JAVA_TOOL_OPTIONS"] = ""
     proceso = subprocess.Popen(
         orden, cwd=str(dir_servidor), stdout=salida,
         stderr=subprocess.STDOUT,
         stdin=subprocess.PIPE if entrada else subprocess.DEVNULL,
-        env=entorno,
+        env=ambiente,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     proceso.registro = log  # type: ignore[attr-defined]

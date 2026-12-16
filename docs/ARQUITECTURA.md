@@ -157,8 +157,16 @@ consola de Windows Terminal aparte porque es un ejecutable de consola.
 
 `panel.py` es una ventana aparte, sin relación con el launcher grande. Levanta
 su propio HTTP en un puerto libre desde 8799, sirve `panel/` y abre Edge en modo
-`--app` a 560×660 con perfil propio (`datos/navegador-panel`). Cerrar la ventana
+`--app` a 560×720 con perfil propio (`datos/navegador-panel`). Cerrar la ventana
 apaga el panel, no el mundo: el servidor de Java queda vivo.
+
+La interfaz tiene un solo botón principal que alterna: **Encender** cuando el
+servidor está apagado y **Apagar** cuando está prendido o arrancando. Debajo
+van dos botones secundarios: **Reiniciar servidor** (apaga guardando, levanta de
+nuevo el túnel de playit y vuelve a prender) y **Apagar VPNs y reiniciar**
+(desconecta los VPN de la PC y después hace el mismo reinicio). Si hay jugadores
+conectados, los dos piden confirmación antes de seguir. Mientras hay un reinicio
+en curso los botones quedan deshabilitados y se muestra el error si algo falla.
 
 `nucleo/control.py` es el que manda:
 
@@ -172,19 +180,49 @@ apaga el panel, no el mundo: el servidor de Java queda vivo.
 El arranque usa `dedicado.arrancar(..., entrada=True)`, que deja `stdin=PIPE`
 para escribir `stop\n` y que el mundo se guarde. Si el servidor lo prendió otro
 (consola, bat viejo), se detecta por `Win32_Process` con
-`CommandLine like '*servidor-create*'`; en ese caso no hay tubo y solo queda
-`POST /api/detener {"forzar": true}`, que avisa que no guarda.
+`CommandLine like '*servidor-create*'`; el panel también puede apagarlo
+guardando (ver abajo) o forzar con `POST /api/detener {"forzar": true}`, que
+mata el proceso sin esperar el guardado.
 
 Antes de prender el servidor, `control.agente()` levanta `playitd.exe` si está
 apagado, con el secreto de `%LOCALAPPDATA%\playit_gg\playit.toml` y el log en
 `datos/playit/daemon.log`. Así el túnel vuelve solo y el panel muestra
-`Playit conectado/apagado` con un enlace para levantarlo a mano.
+`Playit conectado/apagado` con un enlace para levantarlo a mano. Tanto el
+agente como el dedicado se lanzan con el entorno de `nucleo/entorno.py`
+(`sin_proxy()`), que quita `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`
+y cualquier `*_PROXY` heredado: si WARP u otro VPN en modo proxy dejó esas
+variables apuntando a `127.0.0.1:40000` y después se desconecta, los hijos no
+quedan esperando a un proxy muerto.
+
+`control.reiniciar()` corre `_reiniciar_en_hilo()` en un hilo: apaga guardando
+(por `stop` o por parada externa), espera que muera el proceso y que el puerto
+deje de responder, relanza `playitd.exe` (`control.agente(datos, reiniciar=True)`
+mata el agente viejo y abre uno nuevo) y vuelve a prender el dedicado sin
+levantar el túnel dos veces. Si algo falla, guarda el motivo en
+`error_reinicio` y lo muestra el panel; nunca mata un servidor que no se apagó
+a tiempo.
+
+### Apagar VPN y reiniciar
+
+`nucleo/vpn.py` (`apagar()`) desconecta WARP (`warp-cli disconnect`), cierra
+clientes de VPN del usuario (`ProtonVPN.Client.exe`, `ProtonVPN.NrptWatchdog.exe`,
+etc. con `taskkill /IM /T /F`) y baja servicios de VPN (`CloudflareWARP`,
+`ProtonVPN Service`, `ProtonVPN WireGuard`, etc.). Primero intenta `sc stop`
+sin permisos; si algún servicio queda pendiente, hace un único pedido de
+administrador (UAC) con un script de PowerShell cifrado en base64 que detiene
+los servicios y procesos restantes. Devuelve `{"ok", "hechos", "fallos"}` con
+lo que hizo y lo que quedó pendiente. `POST /api/vpn-reiniciar` llama a
+`control.vpn_y_reiniciar()`, que ejecuta `vpn.apagar()` y después
+`control.reiniciar()`; el panel muestra el detalle del apagado de VPN en el
+aviso.
 
 ### Apagar un servidor prendido fuera del panel
 
-Un servidor lanzado por `servidor-oculto.py` no tiene tubo de entrada: no hay
-dónde escribir `stop` y `taskkill` se lleva los chunks sin escribir. Para esos
-casos está `herramientas/parada/`:
+Un servidor lanzado por `servidor-oculto.py` o el `.bat` viejo puede no tener
+tubo de entrada del panel. Para apagarlo guardando, `control._parar_externo()`
+prueba primero `herramientas/parar-suave.py`, que le manda Ctrl+C a la consola
+del proceso y espera el guardado; si el proceso no tiene una consola atacable,
+usa `herramientas/parada/`:
 
 ```
 datos\java\jdk-17\bin\java.exe --add-modules jdk.attach ^
@@ -221,9 +259,11 @@ chunks.
 
 | Método | Ruta | Qué hace |
 |---|---|---|
-| GET | `/api/estado` | fase, jugadores, ping, uptime, playit y cola del log |
+| GET | `/api/estado` | fase, jugadores, ping, uptime, playit, reinicio y cola del log |
 | POST | `/api/iniciar` | levanta playit y el dedicado; no espera el `Done` |
-| POST | `/api/detener` | `stop` por stdin; con `forzar` mata un proceso externo |
+| POST | `/api/detener` | `stop` por stdin o guardado externo; con `forzar` mata un proceso externo |
+| POST | `/api/reiniciar` | reinicia en segundo plano: apaga guardando, renueva túnel y prende |
+| POST | `/api/vpn-reiniciar` | apaga los VPN de la PC y después reinicia servidor y túnel |
 | POST | `/api/agente` | levanta solo el agente de playit |
 
 ## Decisiones

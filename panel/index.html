@@ -44,8 +44,13 @@
       </div>
 
       <div class="acciones">
-        <button type="button" id="prender" class="boton solido">Prender servidor</button>
-        <button type="button" id="apagar" class="boton contorno">Apagar servidor</button>
+        <button type="button" id="servidor" class="boton principal" data-modo="encender">Encender</button>
+        <div class="fila-botones">
+          <button type="button" id="reiniciar" class="boton secundario"
+            title="Apaga guardando el mundo, levanta el túnel de playit sin proxies y vuelve a prender el servidor.">Reiniciar servidor</button>
+          <button type="button" id="vpn" class="boton secundario"
+            title="Desconecta los VPN de la PC (WARP, Proton VPN) y reinicia el servidor y el túnel para dejarlo prendido.">Apagar VPNs y reiniciar</button>
+        </div>
       </div>
       <button type="button" id="forzar" class="peligro oculto">
         Detener de golpe (sin guardar)

@@ -14,6 +14,7 @@ let ocupado = false;
 let consultando = false;
 let ultimoLog = "";
 let relojAviso = null;
+let ultimoErrorReinicio = "";
 
 async function pedir(ruta) {
   const r = await fetch(ruta, { cache: "no-store" });
@@ -84,10 +85,13 @@ function pintar(f) {
   foto = f;
   document.body.dataset.fase = f.fase;
   $("fase").textContent = FASE[f.fase] || f.fase.toUpperCase();
-  $("titulo").textContent = TITULO[f.fase] || "Servidor";
+  const reiniciando = Boolean(f.reiniciando);
+  $("titulo").textContent = reiniciando ? "Reiniciando el mundo" : (TITULO[f.fase] || "Servidor");
 
   let meta = "";
-  if (f.fase === "arriba") {
+  if (reiniciando) {
+    meta = "Apaga guardando el mundo, levanta el túnel de playit y vuelve a abrir. No cierres el panel.";
+  } else if (f.fase === "arriba") {
     meta = `${f.descripcion || "servidor arriba"} · ${f.version || "1.20.1"}`;
     if (f.externo) meta += " · prendido fuera del panel";
   } else if (f.fase === "arrancando") {
@@ -110,9 +114,32 @@ function pintar(f) {
   agente.dataset.bueno = f.agente ? "si" : "no";
   $("agente-boton").classList.toggle("oculto", Boolean(f.agente));
 
-  $("prender").disabled = ocupado || !f.puede.prender;
-  $("apagar").disabled = ocupado || !f.puede.apagar;
-  $("forzar").classList.toggle("oculto", !f.puede.forzar || ocupado);
+  const principal = $("servidor");
+  if (reiniciando) {
+    principal.textContent = "Reiniciando…";
+    principal.dataset.modo = "apagar";
+    principal.disabled = true;
+  } else if (f.fase === "apagado") {
+    principal.textContent = "Encender";
+    principal.dataset.modo = "encender";
+    principal.disabled = ocupado || !f.puede.prender;
+  } else if (f.fase === "deteniendo") {
+    principal.textContent = "Apagando…";
+    principal.dataset.modo = "apagar";
+    principal.disabled = true;
+  } else {
+    principal.textContent = "Apagar";
+    principal.dataset.modo = "apagar";
+    principal.disabled = ocupado || !f.puede.apagar;
+  }
+  $("reiniciar").disabled = ocupado || !f.puede.reiniciar;
+  $("vpn").disabled = ocupado || !f.puede.vpn;
+  $("forzar").classList.toggle("oculto", !f.puede.forzar || ocupado || reiniciando);
+
+  if (f.error_reinicio && f.error_reinicio !== ultimoErrorReinicio) {
+    decir(f.error_reinicio, true);
+  }
+  ultimoErrorReinicio = f.error_reinicio || "";
 
   $("sello").textContent = f.revisado ? `actualizado ${hora(f.revisado)}` : "sin datos";
   $("log-meta").textContent = `${f.lineas.length} líneas · cada 2 s`;
@@ -140,8 +167,23 @@ async function accion(ruta, cuerpo, mensaje) {
   try {
     const d = await enviar(ruta, cuerpo);
     const tunel = d.tunel && d.tunel.ok === false ? `; túnel: ${d.tunel.motivo}` : "";
-    const base = d.accion === "esperando" ? "ya se estaba prendiendo" : mensaje;
-    decir(base + tunel, Boolean(tunel));
+    const base = d.accion === "esperando" ? "ya se estaba prendiendo"
+      : d.accion === "ya"
+        ? (ruta === "/api/agente" ? "el túnel ya estaba prendido" : "ya había un reinicio en marcha")
+        : mensaje;
+    let texto = base;
+    let mal = Boolean(tunel);
+    if (d.vpn) {
+      const v = d.vpn;
+      if (v.hechos && v.hechos.length) texto += " · " + v.hechos.join(" · ");
+      if (v.fallos && v.fallos.length) {
+        texto += " · quedó pendiente: " + v.fallos.join(", ");
+        mal = true;
+      } else if (!v.hechos || !v.hechos.length) {
+        texto += " · no había VPN prendidos";
+      }
+    }
+    decir(texto + tunel, mal);
   } catch (e) {
     decir(e.message, true);
   } finally {
@@ -156,6 +198,30 @@ function prender() {
 
 function apagar() {
   accion("/api/detener", {}, "Mandé stop; guardando el mundo.");
+}
+
+function alternarServidor() {
+  if (!foto || ocupado) return;
+  if (foto.fase === "apagado") prender();
+  else apagar();
+}
+
+function confirmarSiJuegan(accionTexto) {
+  if (!foto || !foto.jugadores) return true;
+  const cuantos = foto.jugadores === 1
+    ? "1 jugador conectado"
+    : `${foto.jugadores} jugadores conectados`;
+  return window.confirm(`Hay ${cuantos}. ¿${accionTexto} igual?`);
+}
+
+function reiniciar() {
+  if (ocupado || !confirmarSiJuegan("Reiniciar el servidor")) return;
+  accion("/api/reiniciar", {}, "Reiniciando: guarda el mundo, levanta el túnel y vuelve a prender…");
+}
+
+function apagarVpnYReiniciar() {
+  if (ocupado || !confirmarSiJuegan("Apagar los VPN y reiniciar el servidor")) return;
+  accion("/api/vpn-reiniciar", {}, "Apagando VPNs y reiniciando el servidor…");
 }
 
 function forzar() {
@@ -185,8 +251,9 @@ async function copiar() {
   }
 }
 
-$("prender").addEventListener("click", prender);
-$("apagar").addEventListener("click", apagar);
+$("servidor").addEventListener("click", alternarServidor);
+$("reiniciar").addEventListener("click", reiniciar);
+$("vpn").addEventListener("click", apagarVpnYReiniciar);
 $("forzar").addEventListener("click", forzar);
 $("agente-boton").addEventListener("click", prenderAgente);
 $("copiar").addEventListener("click", copiar);

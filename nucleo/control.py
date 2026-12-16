@@ -15,11 +15,12 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
 
-from . import dedicado, estado as latidos, registro, salud
+from . import dedicado, entorno, estado as latidos, registro, salud, vpn
 
 DIRECCION = "localhost:25565"
 INSTANCIA = "create"
@@ -31,6 +32,8 @@ _cerrojo = threading.Lock()
 _proceso: subprocess.Popen | None = None
 _iniciado: float | None = None
 _apagando_desde: float | None = None
+_reiniciando_desde: float | None = None
+_reinicio_error = ""
 _externo_cache: dict = {"cuando": 0.0, "valor": None}
 _agente_cache: dict = {"cuando": 0.0, "valor": False}
 
@@ -86,9 +89,9 @@ def _buscar_externo(forzar: bool = False) -> dict | None:
         )
         try:
             salida = subprocess.run(
-                ["powershell", "-NoProfile", "-Command", guion],
-                capture_output=True, text=True, timeout=8,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                [entorno.powershell(), "-NoProfile", "-Command", guion],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=8, creationflags=entorno.creacion_sin_ventana(),
             )
             texto = (salida.stdout or "").strip()
             if texto:
@@ -109,12 +112,133 @@ def _matar(pid: int) -> bool:
     try:
         salida = subprocess.run(
             ["taskkill", "/PID", str(pid), "/T", "/F"],
-            capture_output=True, text=True, timeout=15,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=15, creationflags=entorno.creacion_sin_ventana(),
         )
     except (OSError, subprocess.SubprocessError):
         return False
     return salida.returncode == 0
+
+
+def _pid_vivo(pid: int | None) -> bool:
+    """True si el proceso sigue vivo (consulta directa al kernel de Windows)."""
+    if not pid:
+        return False
+    if os.name != "nt":
+        try:
+            os.kill(int(pid), 0)
+        except OSError:
+            return False
+        return True
+    import ctypes
+
+    kernel = ctypes.windll.kernel32
+    manija = kernel.OpenProcess(0x1000, False, int(pid))  # QUERY_LIMITED_INFORMATION
+    if not manija:
+        return False
+    try:
+        codigo = ctypes.c_ulong()
+        if not kernel.GetExitCodeProcess(manija, ctypes.byref(codigo)):
+            return False
+        return codigo.value == 259  # STILL_ACTIVE
+    finally:
+        kernel.CloseHandle(manija)
+
+
+def _python_consola() -> str:
+    """python.exe (no pythonw) para que los ayudantes externos puedan escribir."""
+    exe = Path(sys.executable)
+    candidato = exe.with_name("python.exe")
+    return str(candidato) if candidato.is_file() else str(exe)
+
+
+def _esperar_fin(pid: int, limite: float) -> bool:
+    """Espera a que el proceso termine de verdad, no solo a que se lo pida."""
+    fin = time.time() + limite
+    while time.time() < fin:
+        if not _pid_vivo(pid):
+            return True
+        time.sleep(0.35)
+    return not _pid_vivo(pid)
+
+
+def _parar_externo(datos: Path, pid: int) -> dict:
+    """Apaga guardando un dedicado que no nació del panel.
+
+    Primero le manda Ctrl+C por su consola (shutdown hook de Minecraft) y
+    comprueba que de verdad arranque el apagado: el proceso muriendo o el
+    puerto dejando de responder. Si el Ctrl+C fue ignorado, como pasa con los
+    procesos sin consola propia, le entrega el agente de attach que llama a
+    System.exit(0) y dispara el mismo guardado. Solo devuelve ok cuando el
+    proceso terminó de apagarse.
+    """
+    datos = Path(datos)
+    raiz = Path(__file__).resolve().parent.parent
+    guion = raiz / "herramientas" / "parar-suave.py"
+    salida = datos / "cache" / "parada.txt"
+    antes_online = bool(latidos.latido(DIRECCION, limite=1.2).get("online"))
+    if guion.is_file():
+        salida.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            salida.unlink(missing_ok=True)
+        except OSError:
+            pass
+        try:
+            resultado = subprocess.run(
+                [_python_consola(), str(guion), str(pid), str(salida)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=15, creationflags=entorno.creacion_sin_ventana(),
+            )
+            if resultado.returncode == 0:
+                if _esperar_fin(pid, 2.5):
+                    return {"ok": True, "via": "ctrl-c"}
+                if antes_online and not latidos.latido(DIRECCION, limite=1.2).get("online"):
+                    if _esperar_fin(pid, 45.0):
+                        return {"ok": True, "via": "ctrl-c"}
+                    return {"ok": False,
+                            "motivo": "el servidor externo empezó a apagarse pero no terminó"}
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    jdk = datos / "java" / "jdk-17" / "bin" / "java.exe"
+    parada = raiz / "herramientas" / "parada"
+    agente_jar = parada / "agente.jar"
+    if jdk.is_file() and agente_jar.is_file():
+        try:
+            resultado = subprocess.run(
+                [str(jdk), "--add-modules", "jdk.attach", "-cp", str(parada),
+                 "Cargador", str(pid), str(agente_jar)],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=25, creationflags=entorno.creacion_sin_ventana(),
+            )
+            if resultado.returncode == 0:
+                if _esperar_fin(pid, 45.0):
+                    return {"ok": True, "via": "attach"}
+                return {"ok": False,
+                        "motivo": "el servidor externo sigue vivo después de pedirle que se apague"}
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return {"ok": False,
+            "motivo": "no pude apagar el servidor externo guardando; probá forzar"}
+
+
+def _matar_agente() -> bool:
+    """Cierra playitd.exe para levantar uno nuevo sin proxies heredados."""
+    try:
+        subprocess.run(
+            ["taskkill", "/IM", "playitd.exe", "/T", "/F"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=10, creationflags=entorno.creacion_sin_ventana(),
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+    for _ in range(24):
+        if not salud.agente_corriendo():
+            _agente_cache["cuando"] = 0.0
+            _agente_cache["valor"] = False
+            return True
+        time.sleep(0.25)
+    return False
 
 
 def _agente_vivo(forzar: bool = False) -> bool:
@@ -126,10 +250,13 @@ def _agente_vivo(forzar: bool = False) -> bool:
     return bool(_agente_cache["valor"])
 
 
-def agente(datos: Path) -> dict:
-    """Levanta el agente de playit si está apagado, para que el túnel vuelva."""
+def agente(datos: Path, reiniciar: bool = False) -> dict:
+    """Levanta el agente de playit, con el entorno sin proxies heredados."""
     datos = Path(datos)
-    if _agente_vivo(forzar=True):
+    if reiniciar:
+        if not _matar_agente():
+            return {"ok": False, "motivo": "no pude cerrar el agente de playit viejo"}
+    elif _agente_vivo(forzar=True):
         return {"ok": True, "accion": "ya"}
 
     exe = datos / "playit" / "playitd.exe"
@@ -146,7 +273,8 @@ def agente(datos: Path) -> dict:
              "--log-path", str(registro_agente)],
             cwd=str(exe.parent), stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            env=entorno.sin_proxy(),
+            creationflags=entorno.creacion_sin_ventana(),
         )
     except OSError as fallo:
         return {"ok": False, "motivo": str(fallo)}
@@ -173,7 +301,8 @@ def duracion(segundos: int) -> str:
 def componer(*, latido: dict, propio_pid: int | None = None,
              externo: dict | None = None, apagando: bool = False,
              iniciado: float | None = None, lineas=None, agente: bool = False,
-             instalado: bool = True, ahora: float | None = None) -> dict:
+             instalado: bool = True, ahora: float | None = None,
+             reiniciando: bool = False, error_reinicio: str = "") -> dict:
     """Arma la foto del servidor sin tocar red ni procesos (probable aparte)."""
     ahora = time.time() if ahora is None else ahora
     arriba = bool(latido.get("online"))
@@ -181,7 +310,7 @@ def componer(*, latido: dict, propio_pid: int | None = None,
         fase = "deteniendo"
     elif arriba:
         fase = "arriba"
-    elif propio_pid or externo:
+    elif propio_pid or externo or reiniciando:
         fase = "arrancando"
     else:
         fase = "apagado"
@@ -189,6 +318,8 @@ def componer(*, latido: dict, propio_pid: int | None = None,
     base = iniciado or (externo or {}).get("inicio") or 0
     segundos = int(max(0, ahora - base)) if arriba and base else 0
     externo_ajeno = bool(externo) and propio_pid is None
+    activo = fase in ("arriba", "arrancando")
+    libre = fase in ("apagado", "arriba", "arrancando") and not reiniciando and not apagando
 
     return {
         "fase": fase,
@@ -207,10 +338,14 @@ def componer(*, latido: dict, propio_pid: int | None = None,
         "instalado": bool(instalado),
         "lineas": list(lineas or []),
         "revisado": int(ahora),
+        "reiniciando": bool(reiniciando),
+        "error_reinicio": error_reinicio or "",
         "puede": {
-            "prender": fase == "apagado" and bool(instalado),
-            "apagar": fase in ("arriba", "arrancando") and propio_pid is not None,
-            "forzar": fase in ("arriba", "arrancando") and externo_ajeno,
+            "prender": fase == "apagado" and bool(instalado) and not reiniciando,
+            "apagar": activo and not reiniciando,
+            "forzar": externo_ajeno and activo,
+            "reiniciar": bool(instalado) and libre,
+            "vpn": bool(instalado) and libre,
         },
     }
 
@@ -223,8 +358,11 @@ def estado(datos: Path) -> dict:
         _recolectar()
         propio_pid = _proceso.pid if _vivo(_proceso) else None
         iniciado = _iniciado
+        ahora = time.time()
         apagando = (_apagando_desde is not None
-                    and time.time() - _apagando_desde < ESPERA_APAGADO)
+                    and ahora - _apagando_desde < ESPERA_APAGADO)
+        reiniciando = _reiniciando_desde is not None
+        error_reinicio = _reinicio_error
 
     externo = None if propio_pid else _buscar_externo()
     latido = latidos.latido(DIRECCION, limite=2.0)
@@ -236,10 +374,11 @@ def estado(datos: Path) -> dict:
         latido=latido, propio_pid=propio_pid, externo=externo,
         apagando=apagando, iniciado=iniciado, lineas=lineas,
         agente=agente_vivo, instalado=instalado,
+        reiniciando=reiniciando, error_reinicio=error_reinicio,
     )
 
     # si ya no hay nadie, se termino de apagar
-    if foto["fase"] == "apagado" and _apagando_desde is not None:
+    if foto["fase"] == "apagado" and _apagando_desde is not None and not reiniciando:
         with _cerrojo:
             _apagando_desde = None
     return foto
@@ -264,13 +403,15 @@ def resumen(foto: dict) -> str:
 # --------------------------------------------------------------------------
 # acciones
 # --------------------------------------------------------------------------
-def iniciar(datos: Path) -> dict:
+def iniciar(datos: Path, _interno: bool = False, _tunel: bool = True) -> dict:
     datos = Path(datos)
-    global _proceso, _iniciado, _apagando_desde
+    global _proceso, _iniciado, _apagando_desde, _reinicio_error
 
     with _cerrojo:
+        if _reiniciando_desde is not None and not _interno:
+            return {"ok": False, "motivo": "hay un reinicio en marcha"}
         _recolectar()
-        tunel = agente(datos)
+        tunel = agente(datos) if _tunel else {"ok": True, "accion": "ya"}
         if _vivo(_proceso):
             return {"ok": True, "accion": "esperando", "pid": _proceso.pid,
                     "tunel": tunel}
@@ -296,6 +437,7 @@ def iniciar(datos: Path) -> dict:
         _proceso = proceso
         _iniciado = time.time()
         _apagando_desde = None
+        _reinicio_error = ""
         _externo_cache["cuando"] = 0.0
         return {"ok": True, "accion": "arrancando", "pid": proceso.pid,
                 "tunel": tunel}
@@ -303,7 +445,8 @@ def iniciar(datos: Path) -> dict:
 
 def detener(datos: Path, forzar: bool = False) -> dict:
     datos = Path(datos)
-    global _apagando_desde
+    global _apagando_desde, _reinicio_error
+    externo = None
 
     with _cerrojo:
         _recolectar()
@@ -319,6 +462,7 @@ def detener(datos: Path, forzar: bool = False) -> dict:
             except (OSError, ValueError) as fallo:
                 return {"ok": False, "motivo": f"no pude mandar stop: {fallo}"}
             _apagando_desde = time.time()
+            _reinicio_error = ""
             return {"ok": True, "accion": "deteniendo", "propio": True}
 
         externo = _buscar_externo(forzar=True)
@@ -327,16 +471,109 @@ def detener(datos: Path, forzar: bool = False) -> dict:
                 return {"ok": True, "accion": "ya-apagado"}
             return {"ok": False, "motivo": "el servidor responde pero no encuentro el proceso"}
 
-        if not forzar:
-            return {
-                "ok": False,
-                "externo": True,
-                "pid": externo["pid"],
-                "motivo": "prendido fuera del panel: solo puedo detenerlo de golpe",
-            }
+        if forzar:
+            if not _matar(externo["pid"]):
+                return {"ok": False, "motivo": "no pude terminar el proceso"}
+            _externo_cache["cuando"] = 0.0
+            _apagando_desde = time.time()
+            _reinicio_error = ""
+            return {"ok": True, "accion": "deteniendo", "forzado": True}
 
-        if not _matar(externo["pid"]):
-            return {"ok": False, "motivo": "no pude terminar el proceso"}
-        _externo_cache["cuando"] = 0.0
+        if _apagando_desde is not None:
+            return {"ok": True, "accion": "deteniendo", "propio": False, "externo": True}
         _apagando_desde = time.time()
-        return {"ok": True, "accion": "deteniendo", "forzado": True}
+        _reinicio_error = ""
+        pid = externo["pid"]
+
+    # fuera del cerrojo: pedir el apagado y esperar puede tardar varios segundos
+    parada = _parar_externo(datos, pid)
+    if not parada.get("ok"):
+        with _cerrojo:
+            _apagando_desde = None
+        return {"ok": False, "externo": True, "pid": pid,
+                "motivo": parada.get("motivo") or "no pude apagar el servidor guardando"}
+    with _cerrojo:
+        _externo_cache["cuando"] = 0.0
+    return {"ok": True, "accion": "deteniendo", "propio": False, "externo": True}
+
+
+def _esperar_apagado(pid_externo: int | None, limite: float) -> bool:
+    """Espera a que el proceso viejo muera y el puerto deje de responder."""
+    fin = time.time() + limite
+    while time.time() < fin:
+        with _cerrojo:
+            _recolectar()
+            propio = _vivo(_proceso)
+        externo = _pid_vivo(pid_externo) if pid_externo else False
+        if not propio and not externo and not latidos.latido(DIRECCION, limite=1.0).get("online"):
+            return True
+        time.sleep(0.8)
+    return False
+
+
+def _reiniciar_en_hilo(datos: Path) -> None:
+    """Apaga guardando, levanta el tunel sin proxies y vuelve a prender."""
+    global _reinicio_error, _reiniciando_desde
+    try:
+        with _cerrojo:
+            _recolectar()
+            propio = _vivo(_proceso)
+        externo = None if propio else _buscar_externo(forzar=True)
+        if propio or externo or latidos.latido(DIRECCION, limite=1.5).get("online"):
+            parada = detener(datos)
+            if not parada.get("ok") and parada.get("accion") != "ya-apagado":
+                _reinicio_error = (parada.get("motivo")
+                                   or "no pude apagar el servidor para reiniciarlo")
+                return
+            pid_externo = None if propio else (externo or {}).get("pid")
+            if not _esperar_apagado(pid_externo, ESPERA_APAGADO):
+                _reinicio_error = ("el servidor no terminó de apagarse a tiempo; "
+                                   "no lo reinicié")
+                return
+
+        agente(datos, reiniciar=True)
+        arranque = iniciar(datos, _interno=True, _tunel=False)
+        if not arranque.get("ok"):
+            _reinicio_error = arranque.get("motivo") or "no pude volver a prender el servidor"
+    except Exception as fallo:  # noqa: BLE001
+        _reinicio_error = f"{type(fallo).__name__}: {fallo}"
+    finally:
+        with _cerrojo:
+            _reiniciando_desde = None
+
+
+def reiniciar(datos: Path) -> dict:
+    """Reinicia el servidor en segundo plano: apaga guardando y vuelve a prender."""
+    datos = Path(datos)
+    global _reiniciando_desde, _reinicio_error
+    if not dedicado.instalado(dedicado.raiz_servidor(datos)):
+        return {"ok": False, "motivo": "falta instalar el dedicado: usá el launcher una vez"}
+    with _cerrojo:
+        if _reiniciando_desde is not None:
+            return {"ok": True, "accion": "ya"}
+        _reinicio_error = ""
+        _reiniciando_desde = time.time()
+    hilo = threading.Thread(target=_reiniciar_en_hilo, args=(datos,),
+                            daemon=True, name="reinicio-servidor")
+    hilo.start()
+    return {"ok": True, "accion": "reiniciando"}
+
+
+def vpn_y_reiniciar(datos: Path) -> dict:
+    """Apaga los VPN de la PC y despues reinicia servidor y tunel."""
+    datos = Path(datos)
+    reporte = vpn.apagar()
+    arranque = reiniciar(datos)
+    respuesta = {
+        "ok": bool(arranque.get("ok")),
+        "accion": arranque.get("accion", ""),
+        "vpn": reporte,
+    }
+    if arranque.get("motivo"):
+        partes = [arranque["motivo"]]
+        if reporte.get("hechos"):
+            partes.append("VPN: " + "; ".join(reporte["hechos"]))
+        if reporte.get("fallos"):
+            partes.append("quedó pendiente: " + ", ".join(reporte["fallos"]))
+        respuesta["motivo"] = " · ".join(partes)
+    return respuesta

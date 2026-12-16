@@ -31,7 +31,7 @@ import ventana  # noqa: E402
 PANEL = RAIZ / "panel"
 DATOS = RAIZ / "datos"
 TITULO = "FocusCraft · Servidor"
-ANCHO, ALTO = 560, 660
+ANCHO, ALTO = 560, 720
 FUENTES = {"Marcellus-Regular.ttf", "Manrope.ttf", "JetBrainsMono.ttf"}
 
 
@@ -116,6 +116,18 @@ class Manejador(BaseHTTPRequestHandler):
             except Exception as fallo:  # noqa: BLE001
                 self._json({"ok": False, "motivo": str(fallo)}, 500)
             return
+        if ruta == "/api/reiniciar":
+            try:
+                self._json(control.reiniciar(DATOS))
+            except Exception as fallo:  # noqa: BLE001
+                self._json({"ok": False, "motivo": str(fallo)}, 500)
+            return
+        if ruta == "/api/vpn-reiniciar":
+            try:
+                self._json(control.vpn_y_reiniciar(DATOS))
+            except Exception as fallo:  # noqa: BLE001
+                self._json({"ok": False, "motivo": str(fallo)}, 500)
+            return
         self._json({"error": "no existe"}, 404)
 
 
@@ -178,7 +190,6 @@ def main() -> int:
             proceso.terminate()
             return 1
 
-        import time
         import time
         while any(ventana._es_edge(h) for h in ventana.ventanas(TITULO)):  # noqa: SLF001
             time.sleep(1)
