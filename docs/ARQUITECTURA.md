@@ -106,6 +106,34 @@ Se aplica al elegir (`POST /api/gpu`) y otra vez antes de lanzar, porque el
 runtime puede cambiar si la instancia cambia de versión. Sin privilegios de
 administrador: es `HKCU`, del usuario.
 
+La VRAM no sale de `AdapterRAM`: ese campo es un entero de 32 bits y una placa
+de 6 GB informa 4095 MB. `_vram_registro()` lee
+`HardwareInformation.qwMemorySize` (QWORD) de la clase de vídeo y lo empareja
+por `DriverDesc`; si no está esa clave, cae al valor de WMI.
+
+## Fondo de pantalla
+
+Ajustes → **Fondo de pantalla** → *Elegir imagen o vídeo*. El selector es el de
+Windows (`System.Windows.Forms.OpenFileDialog`, sin dependencias nuevas) y el
+archivo se **copia** a `datos/fondos/`, así que se puede borrar o mover el
+original. Un solo fondo a la vez: al elegir otro se borra el anterior.
+
+Formatos: `png jpg jpeg webp gif bmp` como imagen; `mp4 webm` como vídeo.
+Máximo 250 MB. El ajuste vive en `instancias.json` (`ajustes.fondo`) y guarda
+solo el nombre dentro de la carpeta, nunca la ruta elegida; `fondo.ruta()`
+rechaza cualquier nombre que intente salir de `datos/fondos/`.
+
+| ruta | qué hace |
+| --- | --- |
+| `GET /api/fondo` | tipo, nombre y si el archivo sigue existiendo |
+| `GET /api/fondo/archivo` | sirve el archivo, con `Range` para que el vídeo no se baje entero |
+| `POST /api/fondo/elegir` | abre el selector, copia y guarda |
+| `POST /api/fondo/quitar` | vuelve al fondo de fábrica |
+
+En la interfaz, un vídeo se monta como `<video muted loop autoplay>` dentro de
+`#fondo`; una imagen va como `background-image`. `body.fondo-propio` suaviza el
+velo radial para que el fondo se note.
+
 ## Registro
 
 La pestaña **Registro** lee la cola de tres archivos, sin abrirlos para

@@ -35,6 +35,17 @@ button { cursor: pointer; }
   background-position: center 40%;
   filter: saturate(1.02) contrast(1.02);
   transform: scale(1.02);
+  overflow: hidden;
+}
+#fondo video {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  object-position: center 40%;
+  pointer-events: none;
+}
+body.fondo-propio::after {
+  background: radial-gradient(115% 85% at 50% 45%, rgba(242,240,236,0) 30%, rgba(242,240,236,0.62) 100%);
 }
 body::after {
   content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 1;

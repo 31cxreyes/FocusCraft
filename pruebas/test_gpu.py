@@ -98,5 +98,33 @@ class Resumen(unittest.TestCase):
         self.assertIn("decide Windows", gpu.resumen(LISTA, "vieja", 0))
 
 
+class Vram(unittest.TestCase):
+    """WMI informa 4 GB en placas de 6; el registro tiene el dato bueno."""
+
+    def _leer(self, registro: dict[str, int]) -> list[dict]:
+        crudo = ('[{"Name":"NVIDIA GeForce RTX 4050 Laptop GPU",'
+                 '"DriverVersion":"32.0","AdapterRAM":4293918720}]')
+        salida = type("S", (), {"stdout": crudo, "returncode": 0})()
+        original_run, original_reg = gpu.subprocess.run, gpu._vram_registro
+        gpu.subprocess.run = lambda *a, **k: salida
+        gpu._vram_registro = lambda: registro
+        try:
+            return gpu._desde_windows()
+        finally:
+            gpu.subprocess.run, gpu._vram_registro = original_run, original_reg
+
+    def test_usa_el_registro_cuando_esta(self):
+        lista = self._leer({"nvidia geforce rtx 4050 laptop gpu": 6141 * 1024 * 1024})
+        self.assertEqual(lista[0]["vram_gb"], 6.0)
+
+    def test_cae_a_wmi_si_no_hay_registro(self):
+        lista = self._leer({})
+        self.assertEqual(lista[0]["vram_gb"], 4.0)
+
+    def test_nombre_viene_del_equipo(self):
+        lista = self._leer({})
+        self.assertEqual(lista[0]["nombre"], "NVIDIA GeForce RTX 4050 Laptop GPU")
+
+
 if __name__ == "__main__":
     unittest.main()

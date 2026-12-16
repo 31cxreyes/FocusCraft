@@ -146,8 +146,21 @@ class Instancias:
             self.ajustes["jugador"] = _limpio(str(cambios["jugador"]), 16)
         if "cuenta" in cambios and str(cambios["cuenta"]) in ("offline", "microsoft"):
             self.ajustes["cuenta"] = str(cambios["cuenta"])
+        if "fondo" in cambios:
+            self.poner_fondo(cambios["fondo"])
         self._guardar()
         return self.ajustes
+
+    def poner_fondo(self, fondo) -> None:
+        """Guarda el fondo elegido, o lo saca si viene vacío."""
+        if not isinstance(fondo, dict) or not fondo.get("archivo"):
+            self.ajustes.pop("fondo", None)
+            return
+        self.ajustes["fondo"] = {
+            "archivo": _limpio(str(fondo.get("archivo")), 80),
+            "nombre": str(fondo.get("nombre") or fondo.get("archivo"))[:120],
+            "tipo": str(fondo.get("tipo") or "")[:10],
+        }
 
     # ------------------------------------------------------------------ lectura
     def lista(self) -> list[dict]:

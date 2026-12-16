@@ -764,6 +764,74 @@ async function guardarGpu() {
   }
 }
 
+// ------------------------------------------------------------------ fondo
+function aplicarFondo(f) {
+  const caja = $("fondo");
+  if (!caja) return;
+  const viejo = document.getElementById("fondo-video");
+  if (viejo) viejo.remove();
+  caja.style.backgroundImage = "";
+  document.body.classList.toggle("fondo-propio", Boolean(f && f.tipo && f.existe));
+  if (!f || !f.tipo || !f.existe) return;  // queda el de fábrica del CSS
+
+  const url = `/api/fondo/archivo?v=${encodeURIComponent(f.archivo || "")}`;
+  if (f.tipo === "video") {
+    const v = document.createElement("video");
+    v.id = "fondo-video";
+    v.src = url;
+    v.muted = true;
+    v.loop = true;
+    v.autoplay = true;
+    v.playsInline = true;
+    v.setAttribute("aria-hidden", "true");
+    caja.appendChild(v);
+    const arrancar = () => v.play().catch(() => {});
+    v.addEventListener("canplay", arrancar, { once: true });
+    arrancar();
+  } else {
+    caja.style.backgroundImage = `url("${url}")`;
+  }
+}
+
+function pintarFondo(f) {
+  const pista = $("fondo-pista");
+  if (!pista) return;
+  if (f && f.tipo && f.existe) {
+    pista.textContent = `${f.tipo === "video" ? "vídeo" : "imagen"} · ${f.nombre || f.archivo}`;
+  } else if (f && f.archivo) {
+    pista.textContent = "el archivo ya no está · elegí otro";
+  } else {
+    pista.textContent = "sin fondo propio · se usa el de fábrica";
+  }
+}
+
+async function elegirFondo() {
+  const boton = $("fondo-elegir");
+  boton.disabled = true;
+  boton.textContent = "Eligiendo…";
+  try {
+    const d = await enviar("/api/fondo/elegir", {});
+    if (d.cancelado) return;
+    pintarFondo(d);
+    aplicarFondo(d);
+    aviso(d.tipo === "video" ? "fondo de vídeo listo" : "fondo listo");
+  } catch (e) {
+    aviso(String(e.message), true);
+  } finally {
+    boton.disabled = false;
+    boton.textContent = "Elegir imagen o vídeo";
+  }
+}
+
+async function quitarFondo() {
+  try {
+    const d = await enviar("/api/fondo/quitar", {});
+    pintarFondo(d);
+    aplicarFondo(d);
+    aviso("fondo de fábrica");
+  } catch (e) { aviso(String(e.message), true); }
+}
+
 // ------------------------------------------------------------------ registro
 function nivelDe(linea) {
   if (/\/ERROR\]/.test(linea) || /\/FATAL\]/.test(linea)) return "ln-error";
@@ -933,6 +1001,8 @@ function conectarEventos() {
     $("ram-valor").textContent = `${(e.target.value / 1024).toFixed(1)} GB`;
   });
   $("ajuste-guardar").addEventListener("click", guardarAjustes);
+  $("fondo-elegir").addEventListener("click", elegirFondo);
+  $("fondo-quitar").addEventListener("click", quitarFondo);
   $("ajuste-shaders").addEventListener("change", alternarShaders);
   $("ajuste-gpu").addEventListener("change", guardarGpu);
   $("gpu-detectar").addEventListener("click", () => cargarGpu(true));
@@ -1076,6 +1146,8 @@ async function iniciar() {
     S.java = d.java || [];
     $("jugador-nombre").value = S.ajustes.jugador || "Jugador";
     pintarCuenta(d.cuenta || { estado: "fuera" });
+    pintarFondo(d.fondo || null);
+    aplicarFondo(d.fondo || null);
     if (S.cuenta.estado === "esperando") esperarCuenta();
     pintarRail();
     const inicial = S.instancias.find((i) => i.id === S.ajustes.ultima) || S.instancias[0];

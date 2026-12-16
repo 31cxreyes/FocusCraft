@@ -25,7 +25,7 @@ from urllib.parse import parse_qs, urlparse
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 
-from nucleo import catalogo, estado, gpu, java, mundos, registro, salud, servidores, shaders
+from nucleo import catalogo, estado, fondo, gpu, java, mundos, registro, salud, servidores, shaders
 from nucleo import paquete as paquetes
 from nucleo.cuenta import Cuenta
 from nucleo.estado import Procesos, latido, modalidad
@@ -196,6 +196,52 @@ class Manejador(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(crudo)
 
+    def _media(self, ruta: Path) -> None:
+        """Como _archivo, pero acepta Range: un video se ve sin bajarlo entero."""
+        if not ruta.is_file():
+            self._json({"error": "no existe"}, 404)
+            return
+        tipo = mimetypes.guess_type(ruta.name)[0] or "application/octet-stream"
+        total = ruta.stat().st_size
+        desde, hasta = 0, total - 1
+        pedido = str(self.headers.get("Range") or "").strip()
+        parcial = False
+        if pedido.startswith("bytes=") and total > 0:
+            tramo = pedido[6:].split(",")[0]
+            inicio, _, fin = tramo.partition("-")
+            try:
+                if inicio:
+                    desde = max(0, int(inicio))
+                    hasta = min(total - 1, int(fin)) if fin else total - 1
+                elif fin:
+                    desde = max(0, total - int(fin))
+                    hasta = total - 1
+                if desde > hasta:
+                    desde, hasta = 0, total - 1
+                else:
+                    parcial = True
+            except ValueError:
+                desde, hasta = 0, total - 1
+
+        largo = hasta - desde + 1
+        self.send_response(206 if parcial else 200)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(largo))
+        if parcial:
+            self.send_header("Content-Range", f"bytes {desde}-{hasta}/{total}")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        with open(ruta, "rb") as entrada:
+            entrada.seek(desde)
+            restante = largo
+            while restante > 0:
+                trozo = entrada.read(min(1 << 20, restante))
+                if not trozo:
+                    break
+                self.wfile.write(trozo)
+                restante -= len(trozo)
+
     def _cuerpo(self) -> dict:
         largo = int(self.headers.get("Content-Length") or 0)
         if not largo:
@@ -219,6 +265,7 @@ class Manejador(BaseHTTPRequestHandler):
                     "instaladas": catalogo.instaladas(DATOS),
                     "ultimas": catalogo.ultimas(DATOS, 6),
                     "cuenta": cuenta.resumen(),
+                    "fondo": fondo.estado(DATOS, instancias.ajustes),
                 })
                 return
 
@@ -333,6 +380,21 @@ class Manejador(BaseHTTPRequestHandler):
                 base = (consulta.get("base") or
                         [instancias.ajustes.get("jugador", "Jugador")])[0]
                 self._json(estado.nombre_libre(direccion, base, protocolo))
+                return
+
+            if ruta == "/api/fondo":
+                self._json({"ok": True, **fondo.estado(DATOS, instancias.ajustes)})
+                return
+
+            if ruta == "/api/fondo/archivo":
+                guardado = fondo.estado(DATOS, instancias.ajustes)
+                if not guardado["existe"]:
+                    self._json({"error": "no hay fondo"}, 404)
+                    return
+                try:
+                    self._media(fondo.ruta(DATOS, guardado["archivo"]))
+                except fondo.FalloFondo:
+                    self._json({"error": "fuera de rango"}, 403)
                 return
 
             if ruta in ("/", "/index.html"):
@@ -545,6 +607,20 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta == "/api/servidores/borrar":
             juego = instancias.juego(str(cuerpo.get("instancia", "")))
             return {"ok": servidores.borrar(juego, str(cuerpo.get("ip", "")))}
+
+        if ruta == "/api/fondo/elegir":
+            elegido = fondo.elegir_con_dialogo()
+            if elegido is None:
+                return {"ok": True, "cancelado": True,
+                        **fondo.estado(DATOS, instancias.ajustes)}
+            nuevo = fondo.instalar(DATOS, elegido)
+            instancias.cambiar_ajustes({"fondo": nuevo})
+            return {"ok": True, **fondo.estado(DATOS, instancias.ajustes)}
+
+        if ruta == "/api/fondo/quitar":
+            instancias.cambiar_ajustes({"fondo": None})
+            fondo.quitar(DATOS)
+            return {"ok": True, **fondo.estado(DATOS, instancias.ajustes)}
 
         if ruta == "/api/abrir":
             ident = str(cuerpo.get("instancia", ""))

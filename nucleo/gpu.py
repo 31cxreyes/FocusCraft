@@ -46,6 +46,57 @@ def clasificar(nombre: str) -> str:
     return "otra"
 
 
+def _vram_registro() -> dict[str, int]:
+    """VRAM real por nombre de placa, leída del registro.
+
+    Win32_VideoController.AdapterRAM es un entero de 32 bits: cualquier placa
+    de 4 GB o más se queda corta ahí (una de 6 GB informa 4095 MB). El registro
+    guarda el tamaño en un QWORD (HardwareInformation.qwMemorySize), que sí
+    llega. Se lee por DriverDesc para emparejar con el nombre de WMI.
+    """
+    if os.name != "nt":
+        return {}
+    import winreg
+
+    clase = (r"SYSTEM\CurrentControlSet\Control\Class"
+             r"\{4d36e968-e325-11ce-bfc1-08002be10318}")
+    salida: dict[str, int] = {}
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, clase) as raiz:
+            for indice in range(64):
+                try:
+                    sub = winreg.OpenKey(raiz, f"{indice:04d}")
+                except FileNotFoundError:
+                    continue
+                except OSError:
+                    continue
+                with sub:
+                    try:
+                        nombre, _ = winreg.QueryValueEx(sub, "DriverDesc")
+                    except OSError:
+                        continue
+                    if not isinstance(nombre, str) or not nombre.strip():
+                        continue
+                    for clave in ("HardwareInformation.qwMemorySize",
+                                  "HardwareInformation.MemorySize"):
+                        try:
+                            crudo, _ = winreg.QueryValueEx(sub, clave)
+                        except OSError:
+                            continue
+                        if isinstance(crudo, (bytes, bytearray)):
+                            if len(crudo) not in (4, 8):
+                                continue
+                            valor = int.from_bytes(crudo, "little")
+                        else:
+                            valor = int(crudo or 0)
+                        if valor > 0:
+                            salida[nombre.strip().lower()] = valor
+                            break
+    except OSError:
+        return {}
+    return salida
+
+
 def _desde_windows() -> list[dict]:
     orden = [
         "powershell", "-NoProfile", "-NonInteractive", "-Command",
@@ -71,16 +122,21 @@ def _desde_windows() -> list[dict]:
         datos = [datos]
 
     salida_lista = []
+    registro = _vram_registro()
     for item in datos:
         nombre = str(item.get("Name") or "").strip()
         if not nombre:
             continue
+        bytes_wmi = int(item.get("AdapterRAM") or 0)
+        bytes_registro = registro.get(nombre.lower(), 0)
+        # el registro manda: WMI recorta en 4 GB por ser un entero de 32 bits
+        vram = bytes_registro or bytes_wmi
         salida_lista.append({
             "id": _id(nombre),
             "nombre": nombre,
             "vendedor": nombre.split()[0] if nombre else "",
             "tipo": clasificar(nombre),
-            "vram_gb": round(int(item.get("AdapterRAM") or 0) / (1024 ** 3), 1),
+            "vram_gb": round(vram / (1024 ** 3), 1) if vram else 0,
             "driver": str(item.get("DriverVersion") or ""),
         })
     return salida_lista
