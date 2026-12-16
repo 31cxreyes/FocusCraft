@@ -45,8 +45,45 @@ button { cursor: pointer; }
   pointer-events: none;
 }
 body.fondo-propio::after {
-  background: radial-gradient(115% 85% at 50% 45%, rgba(242,240,236,0) 30%, rgba(242,240,236,0.62) 100%);
+  background: radial-gradient(125% 95% at 50% 45%, rgba(242,240,236,0) 42%, rgba(242,240,236,0.22) 100%);
 }
+
+/* Con fondo propio los paneles se vuelven vidrio: el fondo se ve detrás y el
+   texto sigue teniendo dónde apoyarse. */
+body.fondo-propio .rail,
+body.fondo-propio .panel {
+  background: rgba(242,240,236,0.5);
+  -webkit-backdrop-filter: blur(26px) saturate(1.25);
+  backdrop-filter: blur(26px) saturate(1.25);
+  border-color: rgba(255,255,255,0.55);
+}
+body.fondo-propio .rail { box-shadow: 22px 0 46px -34px rgba(10,10,10,0.55); }
+body.fondo-propio .panel { box-shadow: -22px 0 46px -34px rgba(10,10,10,0.55); }
+body.fondo-propio .item-instancia:hover { background: rgba(242,240,236,0.42); }
+body.fondo-propio .item-instancia.activo { background: rgba(242,240,236,0.6); }
+body.fondo-propio .jugador input { background: rgba(242,240,236,0.4); }
+body.fondo-propio .marca,
+body.fondo-propio .jugador label { text-shadow: 0 1px 14px rgba(242,240,236,0.95); }
+body.fondo-propio .jugar { background: rgba(242,240,236,0.74); }
+
+/* halo suave detrás del bloque central para que el título no pelee con la imagen */
+body.fondo-propio .hero-caja { position: relative; isolation: isolate; }
+body.fondo-propio .hero-caja::before {
+  content: ""; position: absolute; inset: -96px -120px; z-index: -1;
+  background: radial-gradient(closest-side,
+    rgba(242,240,236,0.97) 0%,
+    rgba(242,240,236,0.93) 38%,
+    rgba(242,240,236,0.66) 62%,
+    rgba(242,240,236,0.22) 82%,
+    rgba(242,240,236,0) 100%);
+  border-radius: 50%;
+  filter: blur(6px);
+}
+body.fondo-propio .hero-etiqueta,
+body.fondo-propio .hero-meta,
+body.fondo-propio .hero-acciones .enlace,
+body.fondo-propio .pista { color: rgba(10,10,10,0.66); }
+body.fondo-propio .hero-titulo { text-shadow: 0 1px 22px rgba(242,240,236,0.95); }
 body::after {
   content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 1;
   background: radial-gradient(110% 80% at 50% 45%, rgba(242,240,236,0.05) 20%, rgba(242,240,236,0.7) 100%);
