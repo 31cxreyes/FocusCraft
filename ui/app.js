@@ -771,8 +771,9 @@ function aplicarFondo(f) {
   const viejo = document.getElementById("fondo-video");
   if (viejo) viejo.remove();
   caja.style.backgroundImage = "";
-  document.body.classList.toggle("fondo-propio", Boolean(f && f.tipo && f.existe));
+  document.body.classList.remove("fondo-propio", "fondo-oscuro");
   if (!f || !f.tipo || !f.existe) return;  // queda el de fábrica del CSS
+  document.body.classList.add("fondo-propio");
 
   const url = `/api/fondo/archivo?v=${encodeURIComponent(f.archivo || "")}`;
   if (f.tipo === "video") {
@@ -785,11 +786,39 @@ function aplicarFondo(f) {
     v.playsInline = true;
     v.setAttribute("aria-hidden", "true");
     caja.appendChild(v);
-    const arrancar = () => v.play().catch(() => {});
+    const arrancar = () => {
+      v.play().catch(() => {});
+      medirFondo(() => v);
+    };
     v.addEventListener("canplay", arrancar, { once: true });
     arrancar();
   } else {
     caja.style.backgroundImage = `url("${url}")`;
+    const img = new Image();
+    img.onload = () => medirFondo(() => img);
+    img.onerror = () => {};
+    img.src = url;
+  }
+}
+
+// Mide el brillo del fondo y marca body.fondo-oscuro: los paneles de vidrio
+// necesitan más leche encima cuando la imagen de atrás es oscura.
+function medirFondo(origen) {
+  try {
+    const lienzo = document.createElement("canvas");
+    lienzo.width = lienzo.height = 32;
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.drawImage(origen(), 0, 0, 32, 32);
+    let suma = 0;
+    const datos = ctx.getImageData(0, 0, 32, 32).data;
+    for (let i = 0; i < datos.length; i += 4) {
+      suma += 0.2126 * datos[i] + 0.7152 * datos[i + 1] + 0.0722 * datos[i + 2];
+    }
+    const brillo = suma / (datos.length / 4);
+    document.body.classList.toggle("fondo-oscuro", brillo < 135);
+  } catch {
+    /* imagen que el navegador no deja leer: se queda con el vidrio claro */
   }
 }
 
@@ -830,6 +859,45 @@ async function quitarFondo() {
     aplicarFondo(d);
     aviso("fondo de fábrica");
   } catch (e) { aviso(String(e.message), true); }
+}
+
+// ------------------------------------------------------------------ paneles
+function pintarPestillos() {
+  const rail = document.body.classList.contains("rail-oculta");
+  const panel = document.body.classList.contains("panel-oculto");
+  const a = $("pestillo-rail");
+  const b = $("pestillo-panel");
+  if (a) {
+    a.textContent = rail ? "›" : "‹";
+    a.title = rail ? "Mostrar instancias" : "Ocultar instancias";
+    a.setAttribute("aria-expanded", String(!rail));
+  }
+  if (b) {
+    b.textContent = panel ? "‹" : "›";
+    b.title = panel ? "Mostrar panel" : "Ocultar panel";
+    b.setAttribute("aria-expanded", String(!panel));
+  }
+}
+
+function alternarPanel(que) {
+  const clase = que === "rail" ? "rail-oculta" : "panel-oculto";
+  const oculto = document.body.classList.toggle(clase);
+  try {
+    localStorage.setItem(que === "rail" ? "fc-rail" : "fc-panel", oculto ? "0" : "1");
+  } catch { /* perfil sin almacenamiento: solo dura la sesión */ }
+  pintarPestillos();
+}
+
+function aplicarPaneles() {
+  let rail = false;
+  let panel = false;
+  try {
+    rail = localStorage.getItem("fc-rail") === "0";
+    panel = localStorage.getItem("fc-panel") === "0";
+  } catch { /* nada guardado */ }
+  document.body.classList.toggle("rail-oculta", rail);
+  document.body.classList.toggle("panel-oculto", panel);
+  pintarPestillos();
 }
 
 // ------------------------------------------------------------------ registro
@@ -1001,6 +1069,8 @@ function conectarEventos() {
     $("ram-valor").textContent = `${(e.target.value / 1024).toFixed(1)} GB`;
   });
   $("ajuste-guardar").addEventListener("click", guardarAjustes);
+  $("pestillo-rail").addEventListener("click", () => alternarPanel("rail"));
+  $("pestillo-panel").addEventListener("click", () => alternarPanel("panel"));
   $("fondo-elegir").addEventListener("click", elegirFondo);
   $("fondo-quitar").addEventListener("click", quitarFondo);
   $("ajuste-shaders").addEventListener("change", alternarShaders);
@@ -1127,6 +1197,11 @@ function conectarEventos() {
   });
 
   document.addEventListener("keydown", (e) => {
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {
+      if (e.key !== "Escape") return;
+    }
+    if (e.key === "[") { alternarPanel("rail"); e.preventDefault(); return; }
+    if (e.key === "]") { alternarPanel("panel"); e.preventDefault(); return; }
     if (e.key === "Escape") {
       if (!$("modal-nueva").hidden) $("modal-nueva").hidden = true;
       else window.close();
@@ -1138,6 +1213,7 @@ function conectarEventos() {
 // ------------------------------------------------------------------ inicio
 async function iniciar() {
   sembrarTinta();
+  aplicarPaneles();
   conectarEventos();
   try {
     const d = await pedir("/api/inicio");

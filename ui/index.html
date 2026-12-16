@@ -24,7 +24,7 @@
   </div>
 </header>
 
-<aside class="rail" aria-label="Instancias">
+<aside class="rail" aria-label="Instancias" id="rail">
   <div class="rail-cabeza">
     <span class="rotulo">Instancias</span>
     <input id="buscar" class="buscador" type="search" placeholder="filtrar…" autocomplete="off">
@@ -32,6 +32,9 @@
   <nav class="lista" id="lista-instancias"></nav>
   <button type="button" id="nueva" class="fantasma">+ Nueva instancia</button>
 </aside>
+
+<button type="button" class="pestillo" id="pestillo-rail" aria-label="Ocultar instancias">‹</button>
+<button type="button" class="pestillo" id="pestillo-panel" aria-label="Ocultar panel">›</button>
 
 <main class="hero">
   <div class="hero-caja">
