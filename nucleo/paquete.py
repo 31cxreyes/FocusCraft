@@ -33,6 +33,7 @@ PINES: list[tuple[str, str]] = [
     ("create-diesel-generators", "1.20.1-1.3.12"),
     ("create-connected", "1.2.4-mc1.20.1"),
     ("create-mechanical-extruder", "1.20.1-1.6.11-6.0.6"),
+    ("immersive-aircraft", "1.5.0+1.20.1"),
     ("better-combat", "1.9.0+1.20.1-forge"),
     ("simply-swords", "1.70.2-1.20.1"),
     ("apotheosis", "7.4.8"),
