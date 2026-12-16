@@ -155,13 +155,22 @@ class PruebaServidores(unittest.TestCase):
         self.assertEqual(servidores.leer(self.juego)[0]["ip"],
                          "diosesmc.net:25565")
 
-    def test_repara_lista_y_conserva_icono(self):
+    def _oculta_quickplay(self, ip: str = "localhost") -> None:
+        """Simula la entrada oculta que Quick Play escribe por su cuenta."""
         nbt.escribir_archivo(self.juego / "servers.dat", {
             "servers": (nbt.LIST, (nbt.COMPOUND, [{
                 "name": (nbt.STRING, "Minecraft Server"),
+                "ip": (nbt.STRING, ip),
+                "hidden": (nbt.BYTE, 1),
+            }])),
+        })
+
+    def test_repara_ip_y_conserva_icono(self):
+        nbt.escribir_archivo(self.juego / "servers.dat", {
+            "servers": (nbt.LIST, (nbt.COMPOUND, [{
+                "name": (nbt.STRING, "Dioses"),
                 "ip": (nbt.STRING, "diosesmc.net25565"),
                 "icon": (nbt.STRING, "icono-en-base64"),
-                "hidden": (nbt.BYTE, 1),
             }])),
         })
         lista = servidores.leer(self.juego, reparar=True)
@@ -169,9 +178,102 @@ class PruebaServidores(unittest.TestCase):
         self.assertEqual(lista[0]["icono_datos"], "icono-en-base64")
 
         guardada = servidores.leer(self.juego)
+        self.assertEqual(guardada[0]["nombre"], "Dioses")
         self.assertEqual(guardada[0]["ip"], "diosesmc.net:25565")
         self.assertEqual(guardada[0]["icono_datos"], "icono-en-base64")
-        self.assertTrue(guardada[0]["oculto"])
+        self.assertFalse(guardada[0]["oculto"])
+
+    def test_oculta_de_quickplay_no_aparece_y_agregar_la_reemplaza(self):
+        self._oculta_quickplay("localhost")
+        self.assertEqual(servidores.leer(self.juego), [])
+
+        agregado = servidores.agregar(self.juego, "focuscraft", "localhost")
+        self.assertEqual(agregado, {"nombre": "focuscraft", "ip": "localhost"})
+        lista = servidores.leer(self.juego)
+        self.assertEqual([(s["nombre"], s["ip"]) for s in lista],
+                         [("focuscraft", "localhost")])
+
+        datos = nbt.leer_archivo(self.juego / "servers.dat")
+        self.assertEqual(len(datos["servers"]), 1)
+        self.assertEqual(datos["servers"][0]["name"], "focuscraft")
+        self.assertEqual(datos["servers"][0]["ip"], "localhost")
+        self.assertNotIn("hidden", datos["servers"][0])
+
+    def test_registro_sobrevive_a_que_el_juego_pise_servers_dat(self):
+        servidores.agregar(self.juego, "focuscraft", "localhost")
+        servidores.agregar(self.juego, "Focus", "cried-opening.tun.ply.gg")
+        # una partida abierta vuelca su lista vieja encima
+        self._oculta_quickplay("localhost")
+
+        lista = servidores.leer(self.juego)
+        self.assertEqual([s["nombre"] for s in lista], ["focuscraft", "Focus"])
+
+        reparada = servidores.leer(self.juego, reparar=True)
+        self.assertEqual([s["ip"] for s in reparada],
+                         ["localhost", "cried-opening.tun.ply.gg"])
+        datos = nbt.leer_archivo(self.juego / "servers.dat")
+        self.assertEqual([s["name"] for s in datos["servers"]],
+                         ["focuscraft", "Focus"])
+        self.assertTrue(all("hidden" not in s for s in datos["servers"]))
+
+    def test_cerrar_sesion_suma_lo_agregado_en_el_juego(self):
+        servidores.agregar(self.juego, "focuscraft", "localhost")
+        # el juego arranca: queda la foto de lo que habia
+        self.assertEqual(servidores.preparar_lanzamiento(self.juego, "localhost"),
+                         "localhost")
+        # dentro del juego se agrega "Nuevo" y el juego guarda su lista
+        nbt.escribir_archivo(self.juego / "servers.dat", {
+            "servers": (nbt.LIST, (nbt.COMPOUND, [
+                {"name": (nbt.STRING, "focuscraft"),
+                 "ip": (nbt.STRING, "localhost")},
+                {"name": (nbt.STRING, "Nuevo"),
+                 "ip": (nbt.STRING, "mc.ejemplo.net")},
+                {"name": (nbt.STRING, "Minecraft Server"),
+                 "ip": (nbt.STRING, "otro:25565"),
+                 "hidden": (nbt.BYTE, 1)},
+            ])),
+        })
+        lista = servidores.cerrar_sesion(self.juego)
+        self.assertEqual([s["nombre"] for s in lista], ["focuscraft", "Nuevo"])
+        datos = nbt.leer_archivo(self.juego / "servers.dat")
+        self.assertEqual([s["name"] for s in datos["servers"]],
+                         ["focuscraft", "Nuevo"])
+        self.assertFalse((self.juego / "servidores.lanzamiento.json").exists())
+
+    def test_no_revive_el_servidor_que_se_quito_mientras_jugaba(self):
+        servidores.agregar(self.juego, "focuscraft", "localhost")
+        servidores.agregar(self.juego, "Focus", "cried-opening.tun.ply.gg")
+        servidores.preparar_lanzamiento(self.juego, "localhost")
+        # el jugador quita "Focus" desde el launcher con la partida abierta
+        self.assertTrue(servidores.borrar(self.juego, "cried-opening.tun.ply.gg"))
+        # el juego guarda su lista vieja con los dos
+        nbt.escribir_archivo(self.juego / "servers.dat", {
+            "servers": (nbt.LIST, (nbt.COMPOUND, [
+                {"name": (nbt.STRING, "focuscraft"),
+                 "ip": (nbt.STRING, "localhost")},
+                {"name": (nbt.STRING, "Focus"),
+                 "ip": (nbt.STRING, "cried-opening.tun.ply.gg")},
+            ])),
+        })
+        lista = servidores.cerrar_sesion(self.juego)
+        self.assertEqual([s["nombre"] for s in lista], ["focuscraft"])
+        datos = nbt.leer_archivo(self.juego / "servers.dat")
+        self.assertEqual([s["name"] for s in datos["servers"]], ["focuscraft"])
+
+    def test_quickplay_usa_la_ip_exacta_guardada(self):
+        servidores.agregar(self.juego, "focuscraft", "localhost")
+        servidores.agregar(self.juego, "Dioses", "mc.diosesmc.net:25565")
+        self.assertEqual(servidores.preparar_lanzamiento(self.juego, "localhost"),
+                         "localhost")
+        self.assertEqual(
+            servidores.preparar_lanzamiento(self.juego, "mc.diosesmc.net"),
+            "mc.diosesmc.net:25565")
+        self.assertEqual(
+            servidores.preparar_lanzamiento(self.juego, "otro.ejemplo.net"),
+            "otro.ejemplo.net")
+        datos = nbt.leer_archivo(self.juego / "servers.dat")
+        self.assertEqual([s["ip"] for s in datos["servers"]],
+                         ["localhost", "mc.diosesmc.net:25565"])
 
 
 class PruebaInstancias(unittest.TestCase):

@@ -146,9 +146,21 @@ def _arrancar(ident: str) -> None:
                       cuenta.motivo or "vuelve a entrar con Microsoft")
                 return
 
+        # La lista de servidores es del launcher: se copia a servers.dat justo
+        # antes de abrir el juego y, si es Quick Play, se le pasa la ip exacta
+        # que quedo guardada para que Minecraft no invente su entrada oculta.
+        juego = instancias.juego(ident)
+        try:
+            if tipo == "servidor" and valor:
+                valor = servidores.preparar_lanzamiento(juego, valor)
+            else:
+                servidores.sincronizar(juego)
+        except OSError:
+            pass
+
         proceso = version.lanzar(
             instancias.ajustes.get("jugador", "Jugador"),
-            instancias.juego(ident),
+            juego,
             int(instancia["ram"]),
             int(instancia.get("ancho", 1280)),
             int(instancia.get("alto", 720)),
@@ -158,9 +170,27 @@ def _arrancar(ident: str) -> None:
         )
         procesos.guardar(ident, proceso)
         _fase(ident, "jugando", f"PID {proceso.pid}")
+        threading.Thread(target=_al_cerrar_juego,
+                         args=(proceso, juego), daemon=True).start()
     except Exception as fallo:  # noqa: BLE001
         _fase(ident, "error", f"{type(fallo).__name__}: {fallo}")
         traceback.print_exc()
+
+
+def _al_cerrar_juego(proceso: subprocess.Popen, juego: Path) -> None:
+    """Al salir el juego, devuelve servers.dat a la lista del launcher.
+
+    Una partida abierta vuelca su lista en memoria aunque el launcher haya
+    agregado servidores mientras tanto; aqui se repara en cuanto se cierra.
+    """
+    try:
+        proceso.wait()
+    except OSError:
+        return
+    try:
+        servidores.cerrar_sesion(juego)
+    except OSError:
+        pass
 
 
 # --------------------------------------------------------------------------
