@@ -1,0 +1,4 @@
+# Android 17 (SDK 37) en telefono con paginas de 16 KB: el linker debe alinear
+# los segmentos LOAD a 16 KB o el sistema muestra el aviso de compatibilidad.
+[target.aarch64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]

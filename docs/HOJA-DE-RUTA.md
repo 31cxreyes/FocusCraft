@@ -51,6 +51,20 @@
 - [x] Tipografía local: Marcellus, Manrope, JetBrains Mono.
 - [x] `escritorio/iniciar-pc.bat` y `escritorio/panel-pc.bat` para abrir con doble clic.
 
+### Teléfono
+- [x] App Android Tauri (`movil/` + Rust) como control remoto de la PC.
+- [x] Pantalla de conexión con servidor y clave; cookie HttpOnly y salto a la UI.
+- [x] Backend con `--host`/`--token`, clave en `datos/token-telefono.txt` y
+      `escritorio/servidor-telefono.bat` para la red local.
+- [x] Interfaz adaptada a pantalla de teléfono (`@media max-width: 760px`).
+- [x] APK debug para `aarch64` probado en el teléfono (POCO F3, Android 17).
+- [x] Conexión real por Wi-Fi a la PC verificada desde la app (cookie HttpOnly,
+      todas las pestañas cargan datos).
+- [x] Permiso `ACCESS_LOCAL_NETWORK` de Android 17 pedido al abrir la app y
+      parche reproducible en `escritorio/android/`.
+- [x] `.so` alineado a páginas de 16 KB (`escritorio/.cargo/config.toml`).
+- [x] `ip_local()` prefiere LAN sobre Cloudflare WARP para el enlace de consola.
+
 ## Siguiente
 
 ### Mods y shaders

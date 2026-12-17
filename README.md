@@ -47,6 +47,7 @@ quiera y juegue sin pelearse con carpetas.
 | Motor: versiones, descargas, Java, arranque | Funcionando |
 | Instancias, mundos y servidores | Funcionando |
 | Interfaz (rail, hero, panel, modal) | Funcionando |
+| App Android (control remoto por Wi-Fi) | Funcionando |
 | Fabric + Iris + Sodium | Pendiente |
 | Cuenta Microsoft (build pública) | Pendiente |
 
@@ -70,6 +71,21 @@ Para probar solo la interfaz en el navegador:
 python servidor.py
 :: abrir http://127.0.0.1:8765/
 ```
+
+### Desde el teléfono
+
+La app Android (Tauri) es un control remoto de la PC: abre la misma interfaz
+de `ui/` contra el backend de la PC; no ejecuta Minecraft en el teléfono.
+
+1. En la PC: doble clic en `escritorio\servidor-telefono.bat`. Exige clave y
+   muestra el enlace `http://IP-DE-TU-PC:8765/?token=...`.
+2. En el teléfono: abrir la app FocusCraft, escribir la dirección de la PC y la
+   clave que muestra la consola, y pulsar **Conectar**.
+3. La app guarda la cookie de sesión y muestra el launcher completo.
+
+La clave queda en `datos\token-telefono.txt` (no se versiona). El launcher de
+PC en loopback sigue entrando sin clave. Detalles de compilación del APK en
+`escritorio\LEEME.md`.
 
 ## Requisitos
 
@@ -107,6 +123,11 @@ panel.py             API local del panel del servidor
 escritorio/          launcher nativo Tauri/WebView2 (fuente, bats, release)
 escritorio/iniciar-pc.bat  abre el launcher
 escritorio/panel-pc.bat    abre el panel del servidor
+escritorio/servidor-telefono.bat  backend en red local para el telefono
+escritorio/android/  parche reproducible del proyecto Android generado
+escritorio/.cargo/config.toml  alineacion 16 KB del .so en aarch64
+movil/               pantalla de conexion de la app Android
+nucleo/remoto.py     clave, cookie y enlace para el telefono
 lanzar_cli.py        prueba del motor desde consola
 ui/                  HTML, CSS y JS (rail, hero, panel, modal)
 ui/fuentes/          Marcellus, Manrope, JetBrains Mono (no se versionan)

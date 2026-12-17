@@ -558,3 +558,132 @@ body.fondo-propio .jugar-menu-caja {
   text-align: right; white-space: nowrap;
 }
 #mods-amigo { margin-top: 10px; line-height: 1.6; }
+
+/* ------------------------------------------------------------ telefono */
+/* La misma interfaz del launcher apilada en una columna para la WebView del
+   telefono: rail en tira horizontal, hero centrado y panel debajo. */
+@media (max-width: 760px) {
+  html, body {
+    height: auto; min-height: 100%; overflow-x: hidden; overflow-y: auto;
+  }
+  body {
+    display: flex; flex-direction: column;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  #tinta, body::after { display: none; }
+  #fondo { position: fixed; }
+  .pestillo { display: none !important; }
+
+  .barra-superior {
+    position: sticky; top: 0; height: auto; min-height: 52px; z-index: 10;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+    gap: 10px; pointer-events: auto;
+    background: rgba(242,240,236,0.94);
+    -webkit-backdrop-filter: blur(18px) saturate(1.15);
+    backdrop-filter: blur(18px) saturate(1.15);
+    border-bottom: 1px solid var(--humo);
+  }
+  .marca { gap: 8px; min-width: 0; }
+  .marca-nombre { font-size: 14px; letter-spacing: 0.16em; white-space: nowrap; }
+  .marca-linea { width: 16px; }
+  .marca-sub { display: none; }
+  .jugador { gap: 6px; }
+  .jugador label { display: none; }
+  .jugador input {
+    width: 116px; min-height: 40px; font-size: 16px; padding: 8px 6px; text-align: right;
+    background: rgba(255,255,255,0.4);
+  }
+
+  .rail {
+    position: static; width: 100%; height: auto; z-index: auto;
+    gap: 8px; padding: 10px 14px 12px;
+    border-right: 0; border-bottom: 1px solid var(--humo);
+    transform: none !important; opacity: 1 !important; pointer-events: auto !important;
+  }
+  .rail-cabeza .rotulo { font-size: 8px; }
+  .buscador { width: 132px; min-height: 36px; font-size: 16px; padding: 6px 2px; }
+  .lista {
+    flex: none; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden;
+    margin: 0 -14px; padding: 0 14px 2px;
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .lista::-webkit-scrollbar { display: none; }
+  .item-instancia {
+    flex: 0 0 auto; width: auto; max-width: 200px; margin: 0;
+    padding: 8px 12px 9px;
+    border: 1px solid rgba(10,10,10,0.16); border-left: 2px solid transparent;
+    background: rgba(255,255,255,0.34);
+  }
+  .item-instancia.activo {
+    border-color: rgba(10,10,10,0.28); border-left-color: var(--sangre);
+    background: rgba(255,255,255,0.72);
+  }
+  .item-nombre { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item-meta { font-size: 8px; margin-top: 2px; }
+  .fantasma { min-height: 42px; padding: 12px; font-size: 9px; }
+
+  .hero {
+    position: static; left: auto; right: auto; top: auto; bottom: auto; z-index: auto;
+    padding: 30px 18px 26px;
+  }
+  .hero-caja { max-width: 100%; }
+  .hero-titulo { font-size: clamp(30px, 9vw, 40px); }
+  .hero-meta { font-size: 9px; }
+  .jugar { min-width: 196px; padding: 15px 34px; font-size: 11px; }
+  .jugar-flecha { right: -44px; width: 40px; height: 40px; }
+  .jugar-menu { width: min(340px, calc(100vw - 32px)); }
+  .enlace { min-height: 38px; padding: 10px 6px; font-size: 9.5px; }
+  .aviso { font-size: 9px; }
+
+  .panel {
+    position: static; width: 100%; height: auto; min-height: 60vh; z-index: auto;
+    padding: 0 14px 22px;
+    border-left: 0; border-top: 1px solid var(--humo);
+    transform: none !important; opacity: 1 !important; pointer-events: auto !important;
+  }
+  .pestanas {
+    gap: 0; padding: 0; overflow-x: auto; scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .pestanas::-webkit-scrollbar { display: none; }
+  .pestana { flex: 0 0 auto; padding: 14px 11px 11px; font-size: 9.5px; letter-spacing: 0.14em; }
+  .vista { flex: none; padding-top: 12px; }
+  .vista.activa { display: flex; }
+  .vista-cabeza { flex-wrap: wrap; }
+  .vista-botones { flex-wrap: wrap; gap: 6px; }
+  .lista-tarjetas { flex: none; overflow: visible; margin: 10px 0 0; padding: 0; }
+  .tarjeta { padding: 13px 0 12px; }
+  .tarjeta-nombre { font-size: 14px; }
+  .tarjeta-meta { font-size: 9px; }
+  .tarjeta-acciones { flex-wrap: wrap; gap: 14px; margin-top: 9px; }
+  .tarjeta-acciones button { min-height: 36px; padding: 8px 0; font-size: 9.5px; }
+  .rotulo { font-size: 9px; }
+  .mini { min-height: 38px; padding: 10px 12px; font-size: 9.5px; }
+  .pista { font-size: 9px; line-height: 1.55; }
+  .campo { margin-bottom: 18px; }
+  .campo label { font-size: 9px; }
+  .campo input, .campo select, .form-inline input {
+    font-size: 16px; padding: 10px;
+  }
+  .fila > button, .form-inline > button { padding: 9px 12px; }
+  .form-inline { flex-wrap: wrap; }
+  .form-inline input { flex: 1 1 120px; }
+  .interruptor-pista { width: 44px; height: 24px; }
+  .interruptor-pista::after { top: 5px; left: 5px; width: 12px; height: 12px; }
+  .interruptor input:checked + .interruptor-pista::after { transform: translateX(19px); }
+  .caja-log { flex: none; height: 300px; margin: 10px 0 0; font-size: 10px; }
+  .fila-acciones { margin-top: 6px; padding-top: 10px; }
+
+  .modal-caja { width: 92vw; max-height: 86dvh; padding: 18px 16px; gap: 12px; }
+  .lista-versiones { max-height: 46dvh; min-height: 150px; }
+  .version { padding: 11px 6px; }
+  .version-id { font-size: 13px; }
+  .modal-pie { flex-wrap: wrap; gap: 10px; }
+}
+
+/* En pantallas tactiles el hover no existe: el menu de Jugar se abre con el
+   boton de flecha y se cierra tocando fuera. */
+@media (hover: none) and (max-width: 760px) {
+  .jugar:hover { color: var(--tinta); }
+  .jugar:hover::before { transform: scaleX(0); }
+}

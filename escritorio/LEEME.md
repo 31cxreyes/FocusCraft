@@ -39,6 +39,86 @@ cerrarse matan su backend Python sin dejar listeners ni WebView2 colgados.
 - `FOCUSCRAFT_PYTHON`: ruta a `python.exe`/`pythonw.exe`.
 - `FOCUSCRAFT_BACKEND`: ejecutable empaquetado que reemplaza al script.
 
+## Modo teléfono (Android)
+
+La app Android es un control remoto: muestra la misma interfaz de `ui/` contra
+el backend de la PC. No lleva Java ni Minecraft dentro del teléfono.
+
+### En la PC
+
+```bat
+escritorio\servidor-telefono.bat
+```
+
+Arranca `servidor.py --host 0.0.0.0 --puerto 8765`, exige clave y muestra en
+consola el enlace para el teléfono:
+
+```
+http://192.168.0.128:8765/?token=...
+```
+
+La clave se guarda en `datos\token-telefono.txt` (no se versiona). El backend
+en loopback (`iniciar-pc.bat` / `panel-pc.bat`) sigue sin pedir clave.
+Si el teléfono no llega por Wi-Fi, revisar que el firewall de Windows permita
+Python en redes privadas; como alternativa para pruebas está
+`adb reverse tcp:8765 tcp:8765` y usar `127.0.0.1:8765` en la app.
+
+### En el teléfono
+
+1. Instalar el APK debug
+   (`escritorio\gen\android\app\build\outputs\apk\universal\debug\app-universal-debug.apk`).
+2. Abrir FocusCraft. En Android 17 aparece el diálogo "¿Permitir que FocusCraft
+   encuentre dispositivos cercanos…?" (`ACCESS_LOCAL_NETWORK`): aceptar una vez.
+3. Escribir la dirección de la PC (o pegar el enlace completo) y la clave;
+   pulsar **Conectar**.
+4. La WebView entra con `/?token=...`, recibe la cookie HttpOnly y redirige a
+   `/`; desde ahí la interfaz usa la misma API que en la PC.
+
+La pantalla de conexión vive en `movil/index.html` y se empaqueta con
+`tauri.android.conf.json` (`frontendDist: ../movil`). El permiso de Internet y
+`usesCleartextTraffic` en debug ya vienen en el proyecto generado.
+
+Android 17 (SDK 37) bloquea la red local sin el permiso de tiempo de ejecución
+`android.permission.ACCESS_LOCAL_NETWORK`; si falta, la WebView falla con
+`net::ERR_LOCAL_NETWORK_PERMISSION_MISSING`. `MainActivity.kt` lo declara en el
+manifiesto y lo pide en `onCreate` (texto literal porque `compileSdk 36` aún no
+trae la constante). Las fuentes versionadas de ese parche están en
+`escritorio/android/` y se reaplican con:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File escritorio\android\parche.ps1
+```
+
+`nucleo/remoto.py` (`ip_local`) prefiere una IP de red doméstica
+(`192.168.*`, luego `10.*`, luego `172.16-31.*`) sobre adaptadores VPN como
+Cloudflare WARP (`10.2.0.2`), para que la consola muestre la IP correcta.
+
+### Compilar el APK
+
+Requiere JDK 17, Android SDK (platform 36, build-tools 36.0.0), NDK
+27.3.13750724, Rust con los targets Android y Node para el CLI de Tauri.
+
+```bat
+set JAVA_HOME=C:\Users\31cxreyes\AppData\Local\Android\jdk-17
+set ANDROID_HOME=C:\Users\31cxreyes\AppData\Local\Android\Sdk
+set NDK_HOME=C:\Users\31cxreyes\AppData\Local\Android\Sdk\ndk\27.3.13750724
+cd escritorio
+npx tauri android build --debug --apk --target aarch64
+```
+
+`gen/android/` es generado y no se versiona. Tras un `tauri android init`:
+
+- Si el SDK local solo tiene `android-36`, dejar `compileSdk = 36` y
+  `targetSdk = 36` en `gen/android/app/build.gradle.kts` (el init de Tauri
+  2.13 escribe 37).
+- Aplicar el parche de `escritorio\android\parche.ps1` (permiso de red local +
+  `MainActivity.kt`).
+
+`escritorio/.cargo/config.toml` agrega `-Wl,-z,max-page-size=16384` al target
+`aarch64-linux-android` para que `libfocuscraft_escritorio_lib.so` quede alineado
+a páginas de 16 KB; sin eso Android 17 muestra el aviso "Esta app no es
+compatible con 16 KB" al abrir el APK debug.
+
 ## Pendiente para empaquetar
 
 - `bundle.active` está en `false` para compilar rápido.

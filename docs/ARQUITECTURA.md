@@ -52,6 +52,46 @@
 
 Los pasos 4–7 corren en un hilo aparte: la interfaz nunca se bloquea.
 
+## Modo teléfono
+
+La app Android es una cáscara Tauri con una pantalla de conexión propia
+(`movil/index.html`): no ejecuta Minecraft, solo muestra la UI de `ui/` contra
+el backend de la PC.
+
+```
+Teléfono (Tauri Android)
+  movil/index.html  ->  comando Rust conectar(url)
+        |  ventana.navigate(http://IP:8765/?token=...)
+        v
+servidor.py --host 0.0.0.0 --puerto 8765
+  /?token=   -> Set-Cookie focuscraft_token (HttpOnly) + 302 a /
+  /api/*     -> exige cookie, cabecera X-FocusCraft-Token o ?token=
+        |
+        v
+   misma API y ui/ que usa la PC
+```
+
+- `nucleo/remoto.py`: genera/lee `datos/token-telefono.txt`, valida cookie o
+  cabecera con comparación de tiempo constante y arma el enlace de consola.
+- En loopback (`--host 127.0.0.1`, valor por defecto) no hay clave: el
+  launcher de PC sigue igual.
+- En red local (`--host 0.0.0.0`) la clave es obligatoria; el enlace con
+  `?token=` deja la cookie y limpia la URL.
+- `ui/estilo.css` incluye un bloque `@media (max-width: 760px)`: rail como
+  chips horizontales, una columna, sin hover y campos de 16 px.
+- El APK debug permite HTTP en claro (`usesCleartextTraffic=true`); el proyecto
+  Android se genera en `escritorio/gen/android/` (no versionado).
+- Android 17+: `MainActivity.kt` pide `ACCESS_LOCAL_NETWORK` en tiempo de
+  ejecución (declarado en el manifiesto); sin él la WebView da
+  `ERR_LOCAL_NETWORK_PERMISSION_MISSING` al llamar a la IP de la PC. El parche
+  reproducible vive en `escritorio/android/MainActivity.kt` + `parche.ps1`.
+- `escritorio/.cargo/config.toml` compila el `.so` de `aarch64-linux-android`
+  con `max-page-size=16384` para que Android 17 no marque incompatibilidad de
+  16 KB. `compileSdk`/`targetSdk` quedan en 36 mientras el SDK local no tenga
+  `android-37`.
+- `remoto.ip_local()` ordena las IP del equipo (red doméstica antes que VPN)
+  para que el enlace de consola apunte a la LAN real aunque WARP esté activo.
+
 ## Modelo de datos
 
 ```

@@ -1,10 +1,12 @@
 """Servidor local del launcher: API para la interfaz.
 
-    python servidor.py             127.0.0.1:8765
+    python servidor.py              127.0.0.1:8765
     python servidor.py --puerto 9000
+    python servidor.py --host 0.0.0.0   red local para el telefono (pide token)
 
-Escucha solo en loopback. La interfaz no toca archivos por su cuenta: pide
-todo por aqui, y aqui se valida que cada ruta caiga dentro de datos/.
+En loopback no pide clave. Escucha solo en loopback salvo `--host`; la interfaz
+no toca archivos por su cuenta: pide todo por aqui, y aqui se valida que cada
+ruta caiga dentro de datos/.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ from urllib.parse import parse_qs, urlparse
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 
-from nucleo import catalogo, estado, fondo, gpu, java, mundos, registro, salud, servidores, shaders
+from nucleo import catalogo, estado, fondo, gpu, java, mundos, registro, remoto, salud, servidores, shaders
 from nucleo import paquete as paquetes
 from nucleo.cuenta import Cuenta
 from nucleo.estado import Procesos, latido, modalidad
@@ -40,6 +42,7 @@ procesos = Procesos()
 cuenta = Cuenta(DATOS)
 fases: dict[str, dict] = {}
 cerrojo = threading.Lock()
+TOKEN: str | None = None
 
 
 # --------------------------------------------------------------------------
@@ -281,10 +284,40 @@ class Manejador(BaseHTTPRequestHandler):
         except (json.JSONDecodeError, UnicodeDecodeError):
             return {}
 
+    def _autorizado(self, consulta: dict) -> bool:
+        return remoto.autorizado(
+            self.headers.get("Cookie", ""),
+            consulta,
+            self.headers.get("X-FocusCraft-Token", ""),
+            TOKEN,
+        )
+
+    def _entrar(self, token: str, consulta: dict) -> bool:
+        """El enlace con ?token= deja la cookie y limpia la URL."""
+        dado = (consulta.get("token") or [""])[0].strip()
+        if not token or not dado or dado != token:
+            return False
+        self.send_response(302)
+        self.send_header("Set-Cookie", remoto.cookie_para(token))
+        self.send_header("Location", "/")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
+
+    def _sin_clave(self) -> None:
+        self._json({"error": "clave requerida"}, 401)
+
     # ------------------------------------------------------------------ GET
     def do_GET(self) -> None:  # noqa: N802
         url = urlparse(self.path)
         ruta, consulta = url.path, parse_qs(url.query)
+
+        if TOKEN and ruta in ("/", "/index.html") and self._entrar(TOKEN, consulta):
+            return
+        if not self._autorizado(consulta):
+            self._sin_clave()
+            return
 
         try:
             if ruta == "/api/inicio":
@@ -474,6 +507,10 @@ class Manejador(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         url = urlparse(self.path)
         consulta = parse_qs(url.query)
+
+        if not self._autorizado(consulta):
+            self._sin_clave()
+            return
 
         if url.path == "/api/mundos/subir":
             try:
@@ -668,14 +705,30 @@ class Manejador(BaseHTTPRequestHandler):
 
 
 def main() -> int:
+    global TOKEN
+
     ap = argparse.ArgumentParser(description="Servidor local de FocusCraft")
     ap.add_argument("--puerto", type=int, default=8765)
+    ap.add_argument("--host", default="127.0.0.1",
+                    help="interfaz donde escuchar; 0.0.0.0 para la red local")
+    ap.add_argument("--token", default="",
+                    help="clave para la red local; si falta se usa o crea datos/token-telefono.txt")
     args = ap.parse_args()
 
     UI.mkdir(exist_ok=True)
     DATOS.mkdir(exist_ok=True)
-    servidor = ThreadingHTTPServer(("127.0.0.1", args.puerto), Manejador)
-    print(f"FocusCraft en http://127.0.0.1:{args.puerto}", flush=True)
+    TOKEN = remoto.preparar_token(DATOS, args.host, args.token,
+                                  os.environ.get("FOCUSCRAFT_TOKEN", ""))
+    try:
+        servidor = ThreadingHTTPServer((args.host, args.puerto), Manejador)
+    except OSError as fallo:
+        print(f"no pude abrir {args.host}:{args.puerto}: {fallo}", flush=True)
+        return 1
+    puerto = servidor.server_address[1]
+    print(f"FocusCraft en http://127.0.0.1:{puerto}", flush=True)
+    enlace = remoto.direccion_telefono(args.host, puerto, TOKEN)
+    if enlace:
+        print(f"Telefono: {enlace}", flush=True)
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:

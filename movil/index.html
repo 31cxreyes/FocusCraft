@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>FocusCraft</title>
+<style>
+  :root {
+    --papel: #f2f0ec;
+    --tinta: #0a0a0a;
+    --gris: #6b6b6b;
+    --sangre: #c2181b;
+    --humo: rgba(10, 10, 10, 0.14);
+    --serif: "Marcellus", "Noto Serif", Georgia, "Times New Roman", serif;
+    --texto: "Manrope", "Noto Sans", system-ui, -apple-system, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "Roboto Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; min-height: 100%;
+    background: var(--papel); color: var(--tinta);
+    font-family: var(--texto);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    display: flex; flex-direction: column;
+    min-height: 100vh; min-height: 100dvh;
+    padding: max(22px, env(safe-area-inset-top)) 22px max(22px, env(safe-area-inset-bottom));
+    background:
+      radial-gradient(120% 60% at 85% 0%, rgba(194, 24, 27, 0.06) 0%, rgba(194, 24, 27, 0) 60%),
+      radial-gradient(90% 55% at 10% 100%, rgba(10, 10, 10, 0.07) 0%, rgba(10, 10, 10, 0) 65%),
+      var(--papel);
+  }
+  .marca {
+    display: flex; align-items: center; gap: 10px;
+    padding-top: 6px;
+  }
+  .marca-nombre {
+    font-family: var(--serif); font-size: 17px; letter-spacing: 0.22em;
+    text-transform: uppercase;
+  }
+  .marca-linea { width: 26px; height: 1px; background: rgba(10, 10, 10, 0.35); }
+  .marca-sub {
+    font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.26em;
+    text-transform: uppercase; color: var(--gris);
+  }
+
+  main { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+  .tarjeta {
+    width: 100%; max-width: 420px; margin: 28px auto 20px;
+    padding: 26px 22px 24px;
+    background: rgba(255, 255, 255, 0.42);
+    border: 1px solid var(--humo);
+    box-shadow: 0 24px 50px -38px rgba(10, 10, 10, 0.5);
+  }
+  .rotulo {
+    margin: 0; display: flex; align-items: center; gap: 9px;
+    font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.28em;
+    text-transform: uppercase; color: var(--gris);
+  }
+  .rotulo::before {
+    content: ""; width: 18px; height: 2px; background: var(--sangre);
+  }
+  h1 {
+    margin: 12px 0 0; font-family: var(--serif); font-weight: 400;
+    font-size: clamp(28px, 8vw, 36px); line-height: 1.08; letter-spacing: 0.02em;
+  }
+  .bajada {
+    margin: 10px 0 0; font-size: 12.5px; line-height: 1.55; color: #3d3c3a;
+  }
+  form { margin-top: 22px; display: flex; flex-direction: column; gap: 16px; }
+  .campo { display: flex; flex-direction: column; gap: 7px; }
+  .campo label {
+    font-family: var(--mono); font-size: 8.5px; letter-spacing: 0.2em;
+    text-transform: uppercase; color: var(--gris);
+  }
+  .campo input {
+    width: 100%; height: 46px; padding: 0 12px;
+    background: rgba(255, 255, 255, 0.62);
+    border: 1px solid rgba(10, 10, 10, 0.2); border-radius: 0;
+    font-family: var(--texto); font-size: 16px; letter-spacing: 0.01em;
+    color: var(--tinta);
+  }
+  .campo input::placeholder { color: rgba(10, 10, 10, 0.32); }
+  .campo input:focus { outline: none; border-color: var(--tinta); background: rgba(255, 255, 255, 0.85); }
+  .campo input#clave { font-family: var(--mono); font-size: 14px; letter-spacing: 0.04em; }
+  .campo input#servidor { font-family: var(--mono); font-size: 14px; letter-spacing: 0.02em; }
+
+  .acciones { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+  button {
+    position: relative; flex: 0 0 auto; min-height: 46px; padding: 0 26px;
+    background: var(--papel); border: 1px solid var(--tinta); color: var(--tinta);
+    font-family: var(--mono); font-size: 10px; letter-spacing: 0.24em;
+    text-transform: uppercase; cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+  }
+  button:hover, button:focus-visible { background: var(--tinta); color: var(--papel); outline: none; }
+  button:active { transform: translateY(1px); }
+  button:disabled { color: var(--gris); border-color: rgba(10, 10, 10, 0.25); background: transparent; cursor: default; transform: none; }
+  .estado {
+    margin: 0; min-height: 16px; flex: 1;
+    font-family: var(--mono); font-size: 9px; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--gris); line-height: 1.45;
+  }
+  .estado[data-tipo="error"] { color: var(--sangre); }
+  .pie {
+    margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--humo);
+    font-family: var(--mono); font-size: 8.5px; line-height: 1.7; letter-spacing: 0.06em;
+    color: var(--gris);
+  }
+  .pie code { font-family: var(--mono); color: var(--tinta); }
+  .nota {
+    margin: 0 auto; max-width: 360px; text-align: center;
+    font-family: var(--mono); font-size: 8px; letter-spacing: 0.16em;
+    text-transform: uppercase; color: rgba(10, 10, 10, 0.38);
+  }
+</style>
+</head>
+<body>
+
+<header class="marca">
+  <span class="marca-nombre">FocusCraft</span>
+  <span class="marca-linea"></span>
+  <span class="marca-sub">Java Edition</span>
+</header>
+
+<main>
+  <section class="tarjeta">
+    <p class="rotulo">Control remoto</p>
+    <h1>Conecta con tu PC</h1>
+    <p class="bajada">Abre <b>servidor-telefono.bat</b> en la PC y escribe aquí los datos que muestra la consola.</p>
+
+    <form id="form" novalidate>
+      <div class="campo">
+        <label for="servidor">Servidor de la PC</label>
+        <input id="servidor" type="text" inputmode="url" autocomplete="off"
+               autocapitalize="off" spellcheck="false" placeholder="192.168.0.128:8765">
+      </div>
+      <div class="campo">
+        <label for="clave">Clave del teléfono</label>
+        <input id="clave" type="text" autocomplete="off" autocapitalize="off"
+               spellcheck="false" placeholder="la clave que muestra la PC">
+      </div>
+      <div class="acciones">
+        <button type="submit" id="conectar">Conectar</button>
+        <p class="estado" id="estado" role="status" aria-live="polite"></p>
+      </div>
+    </form>
+
+    <p class="pie">Misma interfaz del launcher: instancias, mundos, servidores, mods y panel, desde el teléfono. También acepta el enlace completo <code>http://IP:8765/?token=…</code> en el primer campo.</p>
+  </section>
+</main>
+
+<p class="nota">FocusCraft · tu launcher en el bolsillo</p>
+
+<script>
+(function () {
+  var GUARDADO = "focuscraft.remoto";
+  var form = document.getElementById("form");
+  var servidor = document.getElementById("servidor");
+  var clave = document.getElementById("clave");
+  var estado = document.getElementById("estado");
+  var boton = document.getElementById("conectar");
+
+  function pintar(texto, tipo) {
+    estado.textContent = texto || "";
+    if (tipo) estado.dataset.tipo = tipo;
+    else delete estado.dataset.tipo;
+  }
+
+  function normalizar(direccion, token) {
+    var texto = String(direccion || "").trim();
+    if (!texto) throw new Error("escribe la dirección de la PC");
+    if (!/^https?:\/\//i.test(texto)) texto = "http://" + texto;
+    var url;
+    try { url = new URL(texto); } catch (e) { throw new Error("la dirección no es válida"); }
+    if (!url.hostname) throw new Error("la dirección no es válida");
+    var limpio = String(token || "").trim();
+    if (limpio && !url.searchParams.get("token")) url.searchParams.set("token", limpio);
+    if (!url.searchParams.get("token")) throw new Error("falta la clave que muestra la PC");
+    return url.toString();
+  }
+
+  function recordar() {
+    try {
+      var previo = JSON.parse(localStorage.getItem(GUARDADO) || "null");
+      if (previo && previo.servidor) servidor.value = previo.servidor;
+      if (previo && previo.clave) clave.value = previo.clave;
+    } catch (e) { /* sin memoria previa */ }
+  }
+
+  async function conectar() {
+    try {
+      var url = normalizar(servidor.value, clave.value);
+      boton.disabled = true;
+      pintar("conectando…", "");
+      try {
+        localStorage.setItem(GUARDADO, JSON.stringify({
+          servidor: servidor.value.trim(),
+          clave: clave.value.trim(),
+        }));
+      } catch (e) { /* memoria llena o bloqueada */ }
+
+      if (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) {
+        await window.__TAURI__.core.invoke("conectar", { url: url });
+      } else {
+        window.location.href = url;
+      }
+    } catch (fallo) {
+      boton.disabled = false;
+      pintar(fallo && fallo.message ? fallo.message : String(fallo), "error");
+    }
+  }
+
+  form.addEventListener("submit", function (evento) {
+    evento.preventDefault();
+    conectar();
+  });
+
+  window.addEventListener("pageshow", function () {
+    boton.disabled = false;
+    if (estado.textContent === "conectando…") pintar("", "");
+  });
+
+  recordar();
+})();
+</script>
+</body>
+</html>
