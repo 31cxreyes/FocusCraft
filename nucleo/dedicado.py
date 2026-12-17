@@ -37,6 +37,7 @@ CLIENTE = (
     "embeddium",
     "entityculling",
     "falling leaves",
+    "geode",
     "immediatelyfast",
     "jade",
     "jei-",

@@ -18,6 +18,7 @@ class FiltroDeMods(unittest.TestCase):
         for nombre in ("embeddium-0.3.31+mc1.20.1.jar", "jei-1.20.1-forge-15.75.jar",
                        "Jade-1.20.1-Forge-11.13.3.jar", "e4mc-forge-6.2.3.jar",
                        "Falling leaves 1_20_1-1.0.jar",
+                       "GEODE-v1.0.5-RP1.118.0-mc1.18-26.4.jar",
                        "JustEnoughResources-1.20.1-1.4.0.247.jar"):
             self.assertTrue(dedicado.es_cliente(Path(nombre)), nombre)
 
