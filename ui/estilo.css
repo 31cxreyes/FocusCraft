@@ -230,7 +230,7 @@ body.panel-oculto #pestillo-panel { right: 8px; }
 
 /* -------------------------------------------------------------------- hero */
 .hero {
-  position: fixed; top: 56px; left: 288px; right: 408px; bottom: 0; z-index: 4;
+  position: fixed; top: 56px; left: 288px; right: 408px; bottom: 0; z-index: 6;
   display: flex; align-items: center; justify-content: center; padding: 24px;
 }
 .hero-caja { text-align: center; width: 100%; max-width: 460px; }
@@ -248,8 +248,9 @@ body.panel-oculto #pestillo-panel { right: 8px; }
   letter-spacing: 0.14em; text-transform: uppercase; color: var(--gris);
 }
 
+.jugar-caja { position: relative; margin-top: 26px; display: inline-flex; justify-content: center; }
 .jugar {
-  margin-top: 26px; min-width: 230px; position: relative; overflow: hidden;
+  min-width: 230px; position: relative; overflow: hidden;
   background: rgba(242,240,236,0.4); border: 1px solid var(--tinta);
   padding: 15px 46px; font-size: 11px; font-weight: 700;
   letter-spacing: 0.32em; text-transform: uppercase; z-index: 1;
@@ -266,6 +267,90 @@ body.panel-oculto #pestillo-panel { right: 8px; }
 .jugar.corriendo { border-color: var(--sangre); color: var(--sangre); }
 .jugar.corriendo::before { background: var(--sangre); }
 .jugar.compacto { margin: 0; min-width: 0; padding: 11px 22px; font-size: 10px; letter-spacing: 0.24em; }
+
+.jugar-flecha {
+  position: absolute; top: 50%; right: -38px; z-index: 2;
+  width: 28px; height: 28px; padding: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(242,240,236,0.62); border: 1px solid rgba(10,10,10,0.3); border-radius: 50%;
+  color: var(--tinta); opacity: 0; pointer-events: none;
+  transform: translate(-5px, -50%);
+  transition: opacity 0.2s ease, transform 0.24s var(--curva),
+              background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  backdrop-filter: blur(10px) saturate(1.15);
+}
+.jugar-flecha-icono {
+  display: block; width: 6px; height: 6px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: translateY(-1px) rotate(45deg);
+  transition: transform 0.24s var(--curva);
+}
+.jugar-caja.abierto .jugar-flecha { opacity: 1; pointer-events: auto; transform: translate(0, -50%); }
+.jugar-caja.abierto .jugar-flecha-icono { transform: translateY(2px) rotate(-135deg); }
+.jugar-flecha:hover, .jugar-flecha:focus-visible {
+  background: var(--tinta); border-color: var(--tinta); color: var(--papel); outline: none;
+}
+.jugar:disabled + .jugar-flecha, .jugar.corriendo + .jugar-flecha {
+  opacity: 0; pointer-events: none;
+}
+@media (hover: none) {
+  .jugar-flecha { opacity: 1; pointer-events: auto; transform: translate(0, -50%); }
+  .jugar:disabled + .jugar-flecha, .jugar.corriendo + .jugar-flecha { opacity: 0; pointer-events: none; }
+}
+
+.jugar-menu {
+  position: absolute; top: 100%; left: 50%; z-index: 20;
+  width: min(380px, calc(100vw - 48px)); padding-top: 12px;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translate(-50%, -6px); text-align: left;
+  transition: opacity 0.18s ease, transform 0.24s var(--curva), visibility 0s linear 0.2s;
+}
+.jugar-caja.abierto .jugar-menu {
+  opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0);
+  transition: opacity 0.18s ease, transform 0.24s var(--curva), visibility 0s;
+}
+.jugar-menu-caja {
+  background: rgba(242,240,236,0.98); border: 1px solid var(--tinta);
+  box-shadow: 0 22px 48px -22px rgba(10,10,10,0.45);
+  padding: 12px 14px 10px; max-height: min(32vh, 270px); overflow-y: auto;
+}
+body.fondo-propio .jugar-menu-caja {
+  background: rgba(242,240,236,0.92);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  backdrop-filter: blur(20px) saturate(1.2);
+}
+.jugar-menu-caja::-webkit-scrollbar { width: 3px; }
+.jugar-menu-caja::-webkit-scrollbar-thumb { background: rgba(10,10,10,0.18); }
+.jugar-menu-seccion + .jugar-menu-seccion {
+  margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--humo);
+}
+.jugar-menu-titulo {
+  margin-bottom: 3px; font-family: var(--mono); font-size: 8px;
+  letter-spacing: 0.24em; text-transform: uppercase; color: var(--gris);
+}
+.jugar-menu-item {
+  width: 100%; display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px; background: none; border: 0; border-bottom: 1px solid rgba(10,10,10,0.07);
+  padding: 7px 4px; text-align: left;
+  transition: background 0.16s ease, padding-left 0.2s var(--curva);
+}
+.jugar-menu-item:last-child { border-bottom: 0; }
+.jugar-menu-item:hover, .jugar-menu-item:focus-visible {
+  background: rgba(10,10,10,0.05); padding-left: 8px; outline: none;
+}
+.jugar-menu-nombre {
+  font-family: var(--serif); font-size: 13.5px; letter-spacing: 0.03em;
+  color: var(--tinta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.jugar-menu-meta {
+  font-family: var(--mono); font-size: 8px; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--gris); white-space: nowrap;
+}
+.jugar-menu-item:hover .jugar-menu-meta { color: var(--sangre); }
+.jugar-menu-vacio {
+  margin: 4px 0 3px; font-family: var(--mono); font-size: 8.5px;
+  letter-spacing: 0.08em; color: var(--gris);
+}
 
 .aviso {
   margin: 14px 0 0; min-height: 14px; font-family: var(--mono);

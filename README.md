@@ -23,10 +23,11 @@ quiera y juegue sin pelearse con carpetas.
   un `.zip` desde el navegador.
 - **Servidores**: agrega y quita servidores de `servers.dat`, y mide el latido
   real (Server List Ping) con versión, jugadores y latencia.
-- **Entrada directa**: al pulsar Jugar puede abrir el menú, entrar directo a un
-  mundo o conectar directo a un servidor, usando `--quickPlay*` de Mojang.
+- **Entrada directa**: el botón Jugar abre el menú del juego; desde Mundos se
+  entra directo a un mundo y desde Servidores se conecta directo con
+  `--quickPlay*` de Mojang.
 - **Nombre de jugador** configurable, con UUID offline determinista.
-- **Interfaz propia**: ventana sin marco sobre Edge/WebView2, tipografía local,
+- **Interfaz propia**: ventana nativa Tauri sobre WebView2, tipografía local,
   fondo intercambiable.
 
 ## Qué no hace
@@ -53,9 +54,15 @@ Probado en este equipo: 26.3 (Java 25), 1.20.6 (Java 21) y 1.8.9 (Java 8).
 
 ## Cómo se abre
 
-Doble clic en `iniciar.bat`. Levanta el servidor local, abre la ventana
-1280x760 sobre Edge en modo aplicación y pinta la barra de título del mismo
-color que la interfaz.
+Doble clic en `escritorio\iniciar-pc.bat` (o en
+`escritorio\target\release\focuscraft-escritorio.exe`). La ventana Tauri abre
+el launcher y arranca su backend Python en un puerto libre de loopback; al
+cerrarla se apaga ese backend.
+
+El panel del servidor se abre con `escritorio\panel-pc.bat`.
+
+Si falta el ejecutable, compilar una vez con `escritorio\compilar.bat`
+(requiere Rust y las herramientas de compilación de Visual Studio).
 
 Para probar solo la interfaz en el navegador:
 
@@ -69,6 +76,7 @@ python servidor.py
 - Windows 10 u 11 (x86_64)
 - Python 3.12 o superior
 - Microsoft Edge con WebView2 (viene con Windows 11)
+- Rust y Visual Studio Build Tools solo para recompilar `escritorio/`
 - Una copia legítima del juego para jugar en servidores oficiales
 
 ## Uso
@@ -78,10 +86,10 @@ python servidor.py
    Java. Las siguientes arranca en segundos.
 3. En el panel derecho están **Mundos**, **Servidores** y **Ajustes** de la
    instancia activa.
-4. En **Ajustes** puedes cambiar versión, RAM, destino del botón Jugar y borrar
+4. En **Ajustes** puedes cambiar versión, RAM y otros ajustes, o borrar
    la instancia (va a `datos/papelera`).
 
-Atajos: `Enter` juega, `Esc` cierra el modal o la ventana.
+Atajos: `Enter` juega, `Esc` cierra el menú desplegable, el modal o la ventana.
 
 ## Estructura
 
@@ -95,11 +103,14 @@ nucleo/servidores.py leer y escribir servers.dat
 nucleo/nbt.py        lector/escritor NBT propio
 nucleo/estado.py     procesos vivos y latido de servidores
 servidor.py          API local en 127.0.0.1 y estáticos de ui/
-ventana.py           ventana de Edge en modo app, sin marco visible
-iniciar.bat          abre todo con doble clic
+panel.py             API local del panel del servidor
+escritorio/          launcher nativo Tauri/WebView2 (fuente, bats, release)
+escritorio/iniciar-pc.bat  abre el launcher
+escritorio/panel-pc.bat    abre el panel del servidor
 lanzar_cli.py        prueba del motor desde consola
 ui/                  HTML, CSS y JS (rail, hero, panel, modal)
 ui/fuentes/          Marcellus, Manrope, JetBrains Mono (no se versionan)
+panel/               HTML, CSS y JS del panel del servidor
 docs/                estilo, arquitectura, legal y hoja de ruta
 pruebas/             pruebas del motor, instancias y protocolo
 herramientas/        revisión previa a publicar
@@ -112,7 +123,7 @@ datos/               descargas, Java, instancias y partidas (no se versiona)
 python -m unittest discover -s pruebas -p "test_*.py"
 ```
 
-Motor y launcher usan solo la biblioteca estándar de Python. Las pruebas de
+Motor y backends Python usan solo la biblioteca estándar. Las pruebas de
 NBT, instancias, mundos y servidores no necesitan internet.
 
 ## Fondo y tipografías

@@ -36,19 +36,20 @@
 - [x] Latido real: versión, protocolo, jugadores, latencia.
 
 ### Interfaz
-- [x] Ventana 1280x760 sobre Edge en modo aplicación, centrada.
-- [x] Barra de título pintada del mismo color que la app.
+- [x] Ventana nativa Tauri 1280x760 sobre WebView2, centrada.
+- [x] Backend Python en loopback, apagado al cerrar la ventana.
 - [x] Barra superior con marca y nombre de jugador.
 - [x] Rail de instancias con filtro y botón de nueva instancia.
-- [x] Hero central: nombre, versión, RAM y destino.
+- [x] Hero central: nombre, versión y RAM.
 - [x] Panel derecho con Mundos, Servidores y Ajustes.
 - [x] Modal de nueva instancia con catálogo y búsqueda.
 - [x] Botón Jugar con estados: preparando, descargando, arrancando,
       instalando Java, jugando, error.
+- [x] Menú desplegable en Jugar con mundos y servidores guardados.
 - [x] Entrada directa a mundo o servidor (`--quickPlay*`).
 - [x] Motas de tinta en CSS y fondo de papel de respaldo.
 - [x] Tipografía local: Marcellus, Manrope, JetBrains Mono.
-- [x] `iniciar.bat` para abrir con doble clic.
+- [x] `escritorio/iniciar-pc.bat` y `escritorio/panel-pc.bat` para abrir con doble clic.
 
 ## Siguiente
 

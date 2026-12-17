@@ -4,7 +4,7 @@
 
 ```
 +-----------------------------------------------------------+
-|  ui/  HTML + CSS + JS   (Edge en modo app / WebView2)     |
+|  ui/  HTML + CSS + JS   (ventana Tauri / WebView2)        |
 |  barra, rail de instancias, hero, panel, modal             |
 +---------------------------+-------------------------------+
                             | HTTP en 127.0.0.1
@@ -33,8 +33,9 @@
 - El estilo se escribe en CSS: fondo, tipografía, animaciones, estados.
 - Se puede cambiar el diseño sin tocar Python.
 - WebView2 viene con Windows 11; no hay dependencia que instalar.
-- La ventana se abre con `msedge --app=`, sin barra de navegador, y
-  `ventana.py` pinta la barra de título con DWM.
+- `escritorio/` es la cáscara nativa en Tauri v2: abre la ventana, arranca
+  `servidor.py` o `panel.py` en un puerto libre de loopback y mata ese backend
+  cuando la ventana se cierra. La UI se sigue sirviendo desde `ui/`.
 
 ## Flujo de arranque
 
@@ -155,10 +156,10 @@ consola de Windows Terminal aparte porque es un ejecutable de consola.
 
 ## Panel del servidor
 
-`panel.py` es una ventana aparte, sin relación con el launcher grande. Levanta
-su propio HTTP en un puerto libre desde 8799, sirve `panel/` y abre Edge en modo
-`--app` a 560×720 con perfil propio (`datos/navegador-panel`). Cerrar la ventana
-apaga el panel, no el mundo: el servidor de Java queda vivo.
+`panel.py` es un backend aparte, sin relación con el launcher grande. Levanta
+su propio HTTP en `127.0.0.1`, sirve `panel/` y lo usa la ventana Tauri del
+panel (`escritorio/panel-pc.bat`, 560×720). Al cerrar esa ventana se
+mata el backend del panel, no el mundo: el servidor de Java queda vivo.
 
 La interfaz tiene un solo botón principal que alterna: **Encender** cuando el
 servidor está apagado y **Apagar** cuando está prendido o arrancando. Debajo

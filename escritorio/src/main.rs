@@ -1,0 +1,305 @@
+//! Ventana nativa de FocusCraft sobre WebView2.
+//!
+//! Tauri abre una ventana propia, arranca el backend Python (`servidor.py` o
+//! `panel.py`) en un puerto libre de loopback y lo mata cuando la ventana se
+//! cierra.
+//!
+//! Modos:
+//!   focuscraft-escritorio            launcher principal (1280x760)
+//!   focuscraft-escritorio --panel    panel del servidor (560x720)
+//!
+//! Variables utiles para desarrollo o empaquetado:
+//!   FOCUSCRAFT_RAIZ      carpeta que contiene servidor.py y panel.py
+//!   FOCUSCRAFT_PYTHON    ejecutable de Python a usar
+//!   FOCUSCRAFT_BACKEND   ejecutable empaquetado que reemplaza al script
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::env;
+use std::io;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+
+const ESPERA_BACKEND: Duration = Duration::from_secs(20);
+const SONDEO: Duration = Duration::from_millis(100);
+
+struct EstadoBackend {
+    hijo: Mutex<Option<Child>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Modo {
+    Launcher,
+    Panel,
+}
+
+struct Ventana {
+    titulo: &'static str,
+    ancho: f64,
+    alto: f64,
+    minimo_ancho: f64,
+    minimo_alto: f64,
+}
+
+impl Modo {
+    fn desde_args() -> Self {
+        if env::args().any(|a| a == "--panel") {
+            Modo::Panel
+        } else {
+            Modo::Launcher
+        }
+    }
+
+    fn etiqueta(self) -> &'static str {
+        match self {
+            Modo::Launcher => "principal",
+            Modo::Panel => "panel",
+        }
+    }
+
+    fn ventana(self) -> Ventana {
+        match self {
+            Modo::Launcher => Ventana {
+                titulo: "FocusCraft",
+                ancho: 1280.0,
+                alto: 760.0,
+                minimo_ancho: 960.0,
+                minimo_alto: 600.0,
+            },
+            Modo::Panel => Ventana {
+                titulo: "FocusCraft — Servidor",
+                ancho: 560.0,
+                alto: 720.0,
+                minimo_ancho: 480.0,
+                minimo_alto: 600.0,
+            },
+        }
+    }
+}
+
+fn puerto_libre() -> io::Result<u16> {
+    let sonda = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    Ok(sonda.local_addr()?.port())
+}
+
+fn raiz_proyecto() -> Option<PathBuf> {
+    if let Ok(valor) = env::var("FOCUSCRAFT_RAIZ") {
+        let ruta = PathBuf::from(valor);
+        if ruta.join("servidor.py").is_file() && ruta.join("panel.py").is_file() {
+            return Some(ruta);
+        }
+    }
+
+    let mut bases: Vec<PathBuf> = Vec::new();
+    if let Ok(cwd) = env::current_dir() {
+        bases.push(cwd);
+    }
+    if let Ok(exe) = env::current_exe() {
+        if let Some(carpeta) = exe.parent() {
+            bases.push(carpeta.to_path_buf());
+        }
+    }
+
+    for base in bases {
+        for ancestro in base.ancestors().take(8) {
+            if ancestro.join("servidor.py").is_file()
+                && ancestro.join("panel.py").is_file()
+                && ancestro.join("nucleo").is_dir()
+            {
+                return Some(ancestro.to_path_buf());
+            }
+        }
+    }
+    None
+}
+
+fn backend_empaquetado() -> Option<PathBuf> {
+    if let Ok(valor) = env::var("FOCUSCRAFT_BACKEND") {
+        let ruta = PathBuf::from(valor);
+        if ruta.is_file() {
+            return Some(ruta);
+        }
+    }
+    let exe = env::current_exe().ok()?;
+    let carpeta = exe.parent()?;
+    let nombre = if cfg!(windows) {
+        "focuscraft-backend.exe"
+    } else {
+        "focuscraft-backend"
+    };
+    let ruta = carpeta.join(nombre);
+    ruta.is_file().then_some(ruta)
+}
+
+fn python_sistema() -> PathBuf {
+    if let Ok(valor) = env::var("FOCUSCRAFT_PYTHON") {
+        return PathBuf::from(valor);
+    }
+    if cfg!(windows) {
+        // pythonw evita la consola; python sirve de respaldo.
+        for nombre in ["pythonw.exe", "python.exe", "py.exe"] {
+            if let Some(ruta) = buscar_en_path(nombre) {
+                return ruta;
+            }
+        }
+    }
+    PathBuf::from("python3")
+}
+
+fn buscar_en_path(nombre: &str) -> Option<PathBuf> {
+    let path = env::var_os("PATH")?;
+    for carpeta in env::split_paths(&path) {
+        let candidato = carpeta.join(nombre);
+        if candidato.is_file() {
+            return Some(candidato);
+        }
+    }
+    None
+}
+
+fn lanzar_backend(modo: Modo, puerto: u16) -> Result<Child, String> {
+    let mut comando;
+
+    if let Some(empaquetado) = backend_empaquetado() {
+        comando = Command::new(empaquetado);
+        match modo {
+            Modo::Launcher => {
+                comando.arg("launcher");
+            }
+            Modo::Panel => {
+                comando.arg("panel");
+            }
+        }
+        comando.arg("--puerto").arg(puerto.to_string());
+    } else {
+        let raiz = raiz_proyecto().ok_or_else(|| {
+            "no encontre la carpeta de FocusCraft (servidor.py y panel.py)".to_string()
+        })?;
+        let script = match modo {
+            Modo::Launcher => raiz.join("servidor.py"),
+            Modo::Panel => raiz.join("panel.py"),
+        };
+        let python = python_sistema();
+        comando = Command::new(&python);
+        comando.arg(&script).arg("--puerto").arg(puerto.to_string());
+        if matches!(modo, Modo::Panel) {
+            comando.arg("--sin-ventana");
+        }
+    }
+
+    comando
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        comando.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    comando
+        .spawn()
+        .map_err(|fallo| format!("no pude arrancar el backend: {fallo}"))
+}
+
+fn esperar_backend(puerto: u16, hijo: &mut Child) -> Result<(), String> {
+    let direccion = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), puerto);
+    let inicio = Instant::now();
+    while inicio.elapsed() < ESPERA_BACKEND {
+        if let Ok(Some(estado)) = hijo.try_wait() {
+            return Err(format!("el backend termino antes de tiempo ({estado})"));
+        }
+        if TcpStream::connect_timeout(&direccion, Duration::from_millis(150)).is_ok() {
+            return Ok(());
+        }
+        thread::sleep(SONDEO);
+    }
+    Err(format!(
+        "el backend no abrio el puerto {puerto} a tiempo"
+    ))
+}
+
+fn detener_backend(app: &tauri::AppHandle) {
+    let estado = app.state::<EstadoBackend>();
+    let Ok(mut guardia) = estado.hijo.lock() else {
+        return;
+    };
+    if let Some(mut hijo) = guardia.take() {
+        let _ = hijo.kill();
+        let _ = hijo.wait();
+    }
+}
+
+fn abrir_ventana(
+    app: &tauri::App,
+    modo: Modo,
+    puerto: u16,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let url = format!("http://127.0.0.1:{puerto}/").parse()?;
+    let ventana = modo.ventana();
+    WebviewWindowBuilder::new(app, modo.etiqueta(), WebviewUrl::External(url))
+        .title(ventana.titulo)
+        .inner_size(ventana.ancho, ventana.alto)
+        .min_inner_size(ventana.minimo_ancho, ventana.minimo_alto)
+        .center()
+        .build()?;
+    Ok(())
+}
+
+fn main() {
+    let modo = Modo::desde_args();
+
+    let app = tauri::Builder::default()
+        .setup(move |app| {
+            let puerto = puerto_libre().map_err(|e| format!("sin puerto libre: {e}"))?;
+            let mut hijo = lanzar_backend(modo, puerto)?;
+            esperar_backend(puerto, &mut hijo)?;
+
+            let pid = hijo.id();
+            app.manage(EstadoBackend {
+                hijo: Mutex::new(Some(hijo)),
+            });
+            eprintln!("[focuscraft] backend {modo:?} pid {pid} en 127.0.0.1:{puerto}");
+
+            abrir_ventana(app, modo, puerto)?;
+
+            // Si el backend muere solo, la ventana no sirve: cerramos todo.
+            let handle = app.handle().clone();
+            thread::spawn(move || loop {
+                thread::sleep(Duration::from_millis(400));
+                let estado = handle.state::<EstadoBackend>();
+                let mut guardia = match estado.hijo.lock() {
+                    Ok(g) => g,
+                    Err(_) => break,
+                };
+                let Some(proceso) = guardia.as_mut() else {
+                    break;
+                };
+                match proceso.try_wait() {
+                    Ok(Some(_)) | Err(_) => {
+                        drop(guardia);
+                        handle.exit(1);
+                        break;
+                    }
+                    Ok(None) => {}
+                }
+            });
+
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("no pude construir la aplicacion Tauri");
+
+    app.run(|handle, evento| match evento {
+        RunEvent::ExitRequested { .. } | RunEvent::Exit => detener_backend(handle),
+        _ => {}
+    });
+}

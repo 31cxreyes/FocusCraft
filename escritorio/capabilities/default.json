@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Permisos base de las ventanas de FocusCraft",
+  "windows": ["principal", "panel"],
+  "permissions": ["core:default"]
+}

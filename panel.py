@@ -1,11 +1,13 @@
-"""Panel del servidor: una ventana chica para prender, apagar y mirar el mundo.
+"""Backend local del panel del servidor.
 
-    python panel.py                 ventana propia de Edge
-    python panel.py --sin-ventana   solo el servidor local, para probar
-    python panel.py --puerto 8799
+    python panel.py                 servidor HTTP en un puerto libre
+    python panel.py --puerto 8799   puerto fijo
+    python panel.py --sin-ventana   compatibilidad (siempre corre sin ventana)
 
-El panel no sabe nada del cliente ni del launcher grande: habla con
-``nucleo/control.py``, que es quien tiene el proceso del dedicado.
+La ventana la abre el launcher Tauri (`escritorio/panel-pc.bat`), que arranca
+este proceso y lo mata al cerrarla. El panel no sabe nada del cliente ni del
+launcher grande: habla con ``nucleo/control.py``, que es quien tiene el proceso
+del dedicado.
 """
 
 from __future__ import annotations
@@ -13,11 +15,8 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
-import subprocess
 import sys
 import threading
-import time
-import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -26,12 +25,9 @@ RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 
 from nucleo import control  # noqa: E402
-import ventana  # noqa: E402
 
 PANEL = RAIZ / "panel"
 DATOS = RAIZ / "datos"
-TITULO = "FocusCraft · Servidor"
-ANCHO, ALTO = 560, 720
 FUENTES = {"Marcellus-Regular.ttf", "Manrope.ttf", "JetBrainsMono.ttf"}
 
 
@@ -131,74 +127,28 @@ class Manejador(BaseHTTPRequestHandler):
         self._json({"error": "no existe"}, 404)
 
 
-def _esperar_ventana() -> bool:
-    for _ in range(80):
-        for hwnd in ventana.ventanas(TITULO):
-            if not ventana._es_edge(hwnd):  # noqa: SLF001
-                continue
-            ventana.centrar(hwnd, ANCHO, ALTO)
-            ventana.pintar(hwnd, False)
-            return True
-        time.sleep(0.25)
-    return False
-
-
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Panel del servidor")
+    ap = argparse.ArgumentParser(description="Backend local del panel del servidor")
     ap.add_argument("--puerto", type=int, default=0)
-    ap.add_argument("--sin-ventana", action="store_true")
+    ap.add_argument("--sin-ventana", action="store_true",
+                    help="compatibilidad: el panel siempre corre sin ventana propia")
     args = ap.parse_args()
 
-    puerto = args.puerto or ventana.puerto_libre(8799)
-    servidor = ThreadingHTTPServer(("127.0.0.1", puerto), Manejador)
+    servidor = ThreadingHTTPServer(("127.0.0.1", args.puerto), Manejador)
     servidor.daemon_threads = True
     hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
     hilo.start()
-    url = f"http://127.0.0.1:{puerto}/"
-    print(url, flush=True)
+    puerto = servidor.server_address[1]
+    print(f"http://127.0.0.1:{puerto}/", flush=True)
 
     try:
-        if args.sin_ventana:
-            hilo.join()
-            return 0
-
-        perfil = DATOS / "navegador-panel"
-        ventana.cerrar_restos(perfil)
-        navegador = ventana.edge()
-        if navegador is None:
-            webbrowser.open(url)
-            hilo.join()
-            return 0
-
-        proceso = subprocess.Popen([
-            str(navegador),
-            f"--app={url}",
-            f"--window-size={ANCHO},{ALTO}",
-            f"--user-data-dir={perfil}",
-            "--no-first-run",
-            "--no-default-browser-check",
-            "--disable-sync",
-            "--disable-extensions",
-            "--noerrdialogs",
-            "--disable-background-networking",
-            "--disable-component-update",
-            "--disable-features=msEdgeSyncPromo,msImplicitSignin,msEdgeSidebarV2,Translate",
-        ])
-
-        if not _esperar_ventana():
-            print("no apareció la ventana del panel")
-            proceso.terminate()
-            return 1
-
-        import time
-        while any(ventana._es_edge(h) for h in ventana.ventanas(TITULO)):  # noqa: SLF001
-            time.sleep(1)
-        return 0
+        hilo.join()
     except KeyboardInterrupt:
-        return 0
+        pass
     finally:
         servidor.shutdown()
         servidor.server_close()
+    return 0
 
 
 if __name__ == "__main__":

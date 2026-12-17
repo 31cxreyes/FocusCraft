@@ -87,27 +87,18 @@ function pintarRail() {
 }
 
 // ------------------------------------------------------------------ hero
-function destinoTexto(i) {
-  const d = i.destino || {};
-  if (d.tipo === "servidor" && d.valor) return `directo a ${d.valor}`;
-  if (d.tipo === "mundo" && d.valor) return `directo a ${d.valor}`;
-  return "abre el menú del juego";
-}
-
 function pintarHero() {
   const i = S.activa;
   if (!i) return;
   $("hero-etiqueta").textContent = i.nota || "Instancia";
   $("hero-titulo").textContent = i.nombre;
-  $("hero-meta").textContent = `${i.version}  ·  ${(i.ram / 1024).toFixed(1)} GB  ·  ${destinoTexto(i)}`;
+  $("hero-meta").textContent = `${i.version}  ·  ${(i.ram / 1024).toFixed(1)} GB`;
   $("ajuste-nombre").value = i.nombre;
   $("ajuste-version").value = i.version;
   $("ajuste-ram").value = i.ram;
   $("ram-valor").textContent = `${(i.ram / 1024).toFixed(1)} GB`;
   $("ajuste-shaders").checked = Boolean(i.shaders);
   $("shaders-estado").textContent = i.shaders ? "activados" : "apagados";
-  $("ajuste-destino").value = (i.destino || {}).tipo || "menu";
-  pintarValorDestino();
   pintarJava();
   mirarSalud();
   document.title = `${i.nombre} · FocusCraft`;
@@ -160,6 +151,7 @@ async function seleccionar(id) {
   S.activa = i;
   S.jugando = false;
   S.faltaJava = null;
+  cerrarMenuJugar();
   pintarRail();
   pintarHero();
   pintarBoton("jugar", null);
@@ -177,6 +169,7 @@ async function cargarMundos() {
     S.mundos = d.mundos || [];
   } catch { S.mundos = []; }
   pintarMundos();
+  refrescarMenuJugar();
 }
 
 async function cargarServidores() {
@@ -186,9 +179,21 @@ async function cargarServidores() {
     S.servidores = d.servidores || [];
   } catch { S.servidores = []; }
   pintarServidores();
+  refrescarMenuJugar();
 }
 
 // ------------------------------------------------------------------ mundos
+async function entrarMundo(m) {
+  if (!S.activa) return;
+  try {
+    await enviar("/api/instancias/ajustar", {
+      id: S.activa.id, destino: { tipo: "mundo", valor: m.carpeta },
+    });
+    await recargarInstancias();
+    await jugar();
+  } catch (e) { aviso(String(e.message), true); }
+}
+
 function pintarMundos() {
   const caja = $("lista-mundos");
   caja.innerHTML = "";
@@ -219,11 +224,7 @@ function pintarMundos() {
     const accion = async (que) => {
       try {
         if (que === "jugar") {
-          await enviar("/api/instancias/ajustar", {
-            id: S.activa.id, destino: { tipo: "mundo", valor: m.carpeta },
-          });
-          await recargarInstancias();
-          await jugar();
+          await entrarMundo(m);
         } else if (que === "carpeta") {
           await enviar("/api/mundos/abrir", { instancia: S.activa.id, carpeta: m.carpeta });
         } else if (que === "respaldo") {
@@ -331,6 +332,35 @@ async function instalarPaquete() {
 }
 
 // --------------------------------------------------------------- servidores
+async function conectarServidor(s) {
+  if (!S.activa) return;
+  try {
+    const modo = await medirModo(s.ip);
+    if (modo === "premium" && S.ajustes.cuenta !== "microsoft") {
+      const actual = S.ajustes.jugador || "Jugador";
+      aviso("ese nombre ya existe en Mojang · buscando uno libre", true);
+      const libre = await nombreLibre(s.ip);
+      if (!libre) {
+        aviso("no hay nombre libre en ese servidor · prueba otro", true);
+        return;
+      }
+      const seguir = confirm(
+        `"${actual}" ya existe en Mojang y ${s.nombre} pide cuenta para ese nombre.\n\n` +
+        `¿Entrar como "${libre}"?`);
+      if (!seguir) { aviso("cancelado"); return; }
+      const d = await enviar("/api/ajustes", { jugador: libre });
+      S.ajustes = d.ajustes;
+      $("jugador-nombre").value = d.ajustes.jugador;
+      MODOS.set(s.ip, "libre");
+    }
+    await enviar("/api/instancias/ajustar", {
+      id: S.activa.id, destino: { tipo: "servidor", valor: s.ip },
+    });
+    await recargarInstancias();
+    await jugar();
+  } catch (e) { aviso(String(e.message), true); }
+}
+
 function pintarServidores() {
   const caja = $("lista-servidores");
   caja.innerHTML = "";
@@ -356,33 +386,7 @@ function pintarServidores() {
         <button data-a="borrar" class="peligro">Quitar</button>
       </div>`;
 
-    t.querySelector('[data-a="conectar"]').addEventListener("click", async () => {
-      try {
-        const modo = await medirModo(s.ip);
-        if (modo === "premium" && S.ajustes.cuenta !== "microsoft") {
-          const actual = S.ajustes.jugador || "Jugador";
-          aviso("ese nombre ya existe en Mojang · buscando uno libre", true);
-          const libre = await nombreLibre(s.ip);
-          if (!libre) {
-            aviso("no hay nombre libre en ese servidor · prueba otro", true);
-            return;
-          }
-          const seguir = confirm(
-            `"${actual}" ya existe en Mojang y ${s.nombre} pide cuenta para ese nombre.\n\n` +
-            `¿Entrar como "${libre}"?`);
-          if (!seguir) { aviso("cancelado"); return; }
-          const d = await enviar("/api/ajustes", { jugador: libre });
-          S.ajustes = d.ajustes;
-          $("jugador-nombre").value = d.ajustes.jugador;
-          MODOS.set(s.ip, "libre");
-        }
-        await enviar("/api/instancias/ajustar", {
-          id: S.activa.id, destino: { tipo: "servidor", valor: s.ip },
-        });
-        await recargarInstancias();
-        await jugar();
-      } catch (e) { aviso(String(e.message), true); }
-    });
+    t.querySelector('[data-a="conectar"]').addEventListener("click", () => conectarServidor(s));
 
     t.querySelector('[data-a="borrar"]').addEventListener("click", async () => {
       try {
@@ -496,6 +500,7 @@ function pintarBoton(texto, modo) {
   const b = $("jugar");
   b.classList.toggle("corriendo", modo === "corriendo");
   b.disabled = modo === "ocupado";
+  if (modo === "ocupado") cerrarMenuJugar();
 }
 function aviso(texto, malo = false) {
   $("aviso").textContent = texto || "";
@@ -524,6 +529,97 @@ async function jugar() {
     S.jugando = false;
     aviso(String(e.message).toUpperCase(), true);
   }
+}
+
+// El botón Jugar siempre abre el menú del juego; los accesos directos de
+// mundos y servidores fijan su destino antes de llamar a jugar().
+async function jugarMenu() {
+  if (!S.activa) return;
+  cerrarMenuJugar();
+  if (S.jugando) {
+    await jugar();
+    return;
+  }
+  try {
+    await enviar("/api/instancias/ajustar", {
+      id: S.activa.id, destino: { tipo: "menu", valor: "" },
+    });
+  } catch (e) {
+    aviso(String(e.message), true);
+    return;
+  }
+  await jugar();
+}
+
+// ------------------------------------------------------------------ menú directo
+// Al pasar el cursor por Jugar (o tocar la flecha en pantallas táctiles) se
+// abre la lista de mundos y servidores para entrar directo.
+function pintarMenuJugar() {
+  const caja = $("jugar-menu");
+  caja.innerHTML = "";
+  if (!S.activa) return;
+
+  const panel = document.createElement("div");
+  panel.className = "jugar-menu-caja";
+
+  const seccion = (titulo, items, vacio, armar, accion) => {
+    const bloque = document.createElement("div");
+    bloque.className = "jugar-menu-seccion";
+    const h = document.createElement("div");
+    h.className = "jugar-menu-titulo";
+    h.textContent = titulo;
+    bloque.appendChild(h);
+
+    if (!items.length) {
+      const p = document.createElement("p");
+      p.className = "jugar-menu-vacio";
+      p.textContent = vacio;
+      bloque.appendChild(p);
+    } else {
+      items.forEach((item) => {
+        const datos = armar(item);
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "jugar-menu-item";
+        const nombre = document.createElement("span");
+        nombre.className = "jugar-menu-nombre";
+        nombre.textContent = datos.nombre;
+        const meta = document.createElement("span");
+        meta.className = "jugar-menu-meta";
+        meta.textContent = datos.meta;
+        b.append(nombre, meta);
+        b.addEventListener("click", () => {
+          cerrarMenuJugar();
+          accion(item);
+        });
+        bloque.appendChild(b);
+      });
+    }
+    panel.appendChild(bloque);
+  };
+
+  seccion("Mundos", S.mundos, "sin mundos todavía",
+    (m) => ({ nombre: m.nombre, meta: m.version || "" }), entrarMundo);
+  seccion("Servidores", S.servidores, "sin servidores guardados",
+    (s) => ({ nombre: s.nombre, meta: s.ip }), conectarServidor);
+
+  caja.appendChild(panel);
+}
+
+function refrescarMenuJugar() {
+  if ($("jugar-caja").classList.contains("abierto")) pintarMenuJugar();
+}
+
+function abrirMenuJugar() {
+  if (!S.activa || S.jugando || $("jugar").disabled) return;
+  pintarMenuJugar();
+  $("jugar-caja").classList.add("abierto");
+  $("jugar-flecha").setAttribute("aria-expanded", "true");
+}
+
+function cerrarMenuJugar() {
+  $("jugar-caja").classList.remove("abierto");
+  $("jugar-flecha").setAttribute("aria-expanded", "false");
 }
 
 function arrancarSondeo() {
@@ -630,43 +726,14 @@ async function recargarInstancias() {
 }
 
 // ------------------------------------------------------------------ ajustes
-function pintarValorDestino() {
-  const tipo = $("ajuste-destino").value;
-  const sel = $("ajuste-valor");
-  sel.innerHTML = "";
-  const opciones = tipo === "mundo"
-    ? S.mundos.map((m) => [m.carpeta, m.nombre])
-    : tipo === "servidor"
-      ? S.servidores.map((s) => [s.ip, `${s.nombre} · ${s.ip}`])
-      : [];
-  if (!opciones.length) {
-    const o = document.createElement("option");
-    o.value = "";
-    o.textContent = tipo === "menu" ? "menú del juego" : "no hay opciones todavía";
-    sel.appendChild(o);
-  }
-  opciones.forEach(([valor, texto]) => {
-    const o = document.createElement("option");
-    o.value = valor; o.textContent = texto;
-    sel.appendChild(o);
-  });
-  const actual = (S.activa?.destino || {}).valor;
-  if (actual && opciones.some(([v]) => v === actual)) sel.value = actual;
-}
-
 async function guardarAjustes() {
   if (!S.activa) return;
   try {
-    const destino = {
-      tipo: $("ajuste-destino").value,
-      valor: $("ajuste-valor").value || "",
-    };
     const d = await enviar("/api/instancias/ajustar", {
       id: S.activa.id,
       nombre: $("ajuste-nombre").value,
       version: $("ajuste-version").value,
       ram: Number($("ajuste-ram").value),
-      destino,
     });
     S.activa = d.instancia;
     S.instancias = S.instancias.map((i) => (i.id === d.instancia.id ? d.instancia : i));
@@ -1025,7 +1092,26 @@ function esc(texto) {
 
 // ------------------------------------------------------------------ eventos
 function conectarEventos() {
-  $("jugar").addEventListener("click", jugar);
+  $("jugar").addEventListener("click", jugarMenu);
+
+  const cajaJugar = $("jugar-caja");
+  cajaJugar.addEventListener("pointerenter", (e) => {
+    if (e.pointerType === "mouse") abrirMenuJugar();
+  });
+  cajaJugar.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "mouse") cerrarMenuJugar();
+  });
+  $("jugar-flecha").addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (cajaJugar.classList.contains("abierto")) cerrarMenuJugar();
+    else abrirMenuJugar();
+  });
+  document.addEventListener("pointerdown", (e) => {
+    if (!(e.target instanceof Element) || !e.target.closest("#jugar-caja")) {
+      cerrarMenuJugar();
+    }
+  });
+
   $("nueva").addEventListener("click", abrirModal);
   $("modal-cerrar").addEventListener("click", () => { $("modal-nueva").hidden = true; });
   $("modal-nueva").addEventListener("click", (e) => {
@@ -1064,7 +1150,6 @@ function conectarEventos() {
     });
   });
 
-  $("ajuste-destino").addEventListener("change", pintarValorDestino);
   $("ajuste-ram").addEventListener("input", (e) => {
     $("ram-valor").textContent = `${(e.target.value / 1024).toFixed(1)} GB`;
   });
@@ -1180,10 +1265,8 @@ function conectarEventos() {
   $("mundo-nuevo").addEventListener("click", async () => {
     if (!S.activa) return;
     try {
-      await enviar("/api/instancias/ajustar", { id: S.activa.id, destino: { tipo: "menu", valor: "" } });
-      await recargarInstancias();
       aviso("crea el mundo en el juego y aparecerá aquí");
-      await jugar();
+      await jugarMenu();
     } catch (e) { aviso(String(e.message), true); }
   });
 
@@ -1203,10 +1286,12 @@ function conectarEventos() {
     if (e.key === "[") { alternarPanel("rail"); e.preventDefault(); return; }
     if (e.key === "]") { alternarPanel("panel"); e.preventDefault(); return; }
     if (e.key === "Escape") {
-      if (!$("modal-nueva").hidden) $("modal-nueva").hidden = true;
+      if ($("jugar-caja").classList.contains("abierto")) cerrarMenuJugar();
+      else if (!$("modal-nueva").hidden) $("modal-nueva").hidden = true;
       else window.close();
     }
-    if (e.key === "Enter" && !$("jugar").disabled) jugar();
+    if (e.key === "Enter" && !(e.target instanceof HTMLButtonElement)
+        && !$("jugar").disabled) jugarMenu();
   });
 }
 

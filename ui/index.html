@@ -42,7 +42,15 @@
     <h1 class="hero-titulo" id="hero-titulo">—</h1>
     <p class="hero-meta" id="hero-meta"></p>
     <p class="pista hero-salud" id="hero-salud"></p>
-    <button type="button" id="jugar" class="jugar"><span id="jugar-texto">Jugar</span></button>
+    <div class="jugar-caja" id="jugar-caja">
+      <button type="button" id="jugar" class="jugar"><span id="jugar-texto">Jugar</span></button>
+      <button type="button" id="jugar-flecha" class="jugar-flecha"
+              aria-label="Entrar directo a un mundo o servidor"
+              aria-haspopup="true" aria-expanded="false" aria-controls="jugar-menu">
+        <span class="jugar-flecha-icono" aria-hidden="true"></span>
+      </button>
+      <div class="jugar-menu" id="jugar-menu"></div>
+    </div>
     <p class="aviso" id="aviso" role="status" aria-live="polite"></p>
     <div class="hero-acciones">
       <button type="button" class="enlace" data-accion="abrir-juego">Abrir carpeta</button>
@@ -180,17 +188,6 @@
         <button type="button" class="mini" id="fondo-quitar">Quitar</button>
       </div>
       <p class="pista" id="fondo-pista">sin fondo propio · se usa el de fábrica</p>
-    </div>
-    <div class="campo">
-      <label for="ajuste-destino">Al pulsar Jugar</label>
-      <select id="ajuste-destino">
-        <option value="menu">Abrir el menú del juego</option>
-        <option value="mundo">Entrar directo a un mundo</option>
-        <option value="servidor">Entrar directo a un servidor</option>
-      </select>
-      <div class="fila">
-        <select id="ajuste-valor"></select>
-      </div>
     </div>
     <div class="fila-acciones">
       <button type="button" class="mini" id="ajuste-guardar">Guardar</button>
