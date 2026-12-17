@@ -15,7 +15,7 @@ from nucleo import dedicado
 
 class FiltroDeMods(unittest.TestCase):
     def test_jar_de_cliente(self):
-        for nombre in ("embeddium-0.3.31+mc1.20.1.jar", "jei-1.20.1-forge-15.75.jar",
+        for nombre in ("embeddium-0.3.31+mc1.20.1.jar",
                        "Jade-1.20.1-Forge-11.13.3.jar", "e4mc-forge-6.2.3.jar",
                        "Falling leaves 1_20_1-1.0.jar",
                        "GEODE-v1.0.5-RP1.118.0-mc1.18-26.4.jar",
@@ -24,6 +24,7 @@ class FiltroDeMods(unittest.TestCase):
 
     def test_jar_compartido(self):
         for nombre in ("create-1.20.1-6.0.8.jar", "waystones-forge-1.20.1-14.1.21.jar",
+                       "jei-1.20.1-forge-15.75.0.244.jar",
                        "modernfix-forge-5.28.9+mc1.20.1.jar", "canary-mc1.20.1-0.3.3.jar",
                        "AdvancedLootInfo-forge-1.20.1-2.6.0.jar",
                        "AdvancedCoreInfo-forge-1.20.1-1.6.0.jar",
@@ -37,7 +38,8 @@ class Sincronizar(unittest.TestCase):
         self.raiz = Path(self.tmp.name)
         self.mods = self.raiz / "instancias" / "create" / "juego" / "mods"
         self.mods.mkdir(parents=True)
-        for nombre in ("create-1.20.1-6.0.8.jar", "jei-1.20.1-forge-15.75.jar"):
+        for nombre in ("create-1.20.1-6.0.8.jar", "jei-1.20.1-forge-15.75.jar",
+                       "Jade-1.20.1-Forge-11.13.3.jar"):
             (self.mods / nombre).write_bytes(b"jar")
 
     def tearDown(self):
@@ -45,11 +47,11 @@ class Sincronizar(unittest.TestCase):
 
     def test_copia_solo_compartidos(self):
         r = dedicado.sincronizar(self.raiz, "create")
-        self.assertEqual(r["mods"], 1)
+        self.assertEqual(r["mods"], 2)
         destino = self.raiz / dedicado.CARPETA / "mods"
         self.assertEqual([p.name for p in destino.glob("*.jar")],
-                         ["create-1.20.1-6.0.8.jar"])
-        self.assertEqual(r["cliente"], ["jei-1.20.1-forge-15.75.jar"])
+                         ["create-1.20.1-6.0.8.jar", "jei-1.20.1-forge-15.75.jar"])
+        self.assertEqual(r["cliente"], ["Jade-1.20.1-Forge-11.13.3.jar"])
 
     def test_saca_sobrantes(self):
         destino = self.raiz / dedicado.CARPETA / "mods"

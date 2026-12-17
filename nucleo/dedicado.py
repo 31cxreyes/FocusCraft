@@ -29,6 +29,8 @@ PUERTO = 25565
 MEMORIA = "5G"
 
 # Prefijos (minusculas) de jars que solo sirven en el cliente.
+# JEI no va aqui: el boton "+" de mover objetos de una receta lo ejecuta el
+# servidor, asi que el dedicado tambien lo necesita (misma version que el cliente).
 CLIENTE = (
     "appleskin",
     "betteradvancements",
@@ -40,7 +42,6 @@ CLIENTE = (
     "geode",
     "immediatelyfast",
     "jade",
-    "jei-",
     "journeymap",
     "justenoughresources",
     "mousetweaks",
