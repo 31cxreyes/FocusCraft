@@ -22,7 +22,9 @@ use tauri::{WebviewUrl, WebviewWindowBuilder};
 #[cfg(desktop)]
 mod escritorio {
     use std::env;
+    use std::fs::OpenOptions;
     use std::io;
+    use std::io::Write;
     use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
     use std::path::PathBuf;
     use std::process::{Child, Command, Stdio};
@@ -34,6 +36,74 @@ mod escritorio {
 
     const ESPERA_BACKEND: Duration = Duration::from_secs(20);
     const SONDEO: Duration = Duration::from_millis(100);
+
+    /// Log de arranque: si el launcher se cierra solo, aca queda el motivo.
+    fn ruta_log() -> PathBuf {
+        let base = env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        base.join("FocusCraft").join("launcher.log")
+    }
+
+    pub fn registrar(msg: &str) {
+        let ruta = ruta_log();
+        if let Some(carpeta) = ruta.parent() {
+            let _ = std::fs::create_dir_all(carpeta);
+        }
+        if let Ok(mut fh) = OpenOptions::new().create(true).append(true).open(&ruta) {
+            let _ = writeln!(fh, "[{}] {msg}", marca_tiempo());
+        }
+    }
+
+    fn marca_tiempo() -> String {
+        let ahora = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        format!("{}s", ahora.as_secs())
+    }
+
+    /// Cartel nativo para que el usuario vea el fallo aunque no haya consola.
+    #[cfg(windows)]
+    fn aviso(titulo: &str, texto: &str) {
+        use std::ffi::OsStr;
+        use std::os::windows::ffi::OsStrExt;
+
+        #[link(name = "user32")]
+        extern "system" {
+            fn MessageBoxW(hwnd: isize, texto: *const u16, titulo: *const u16, tipo: u32) -> i32;
+        }
+
+        let a_u16 = |s: &str| -> Vec<u16> {
+            OsStr::new(s)
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect()
+        };
+        let cuerpo = a_u16(texto);
+        let cabecera = a_u16(titulo);
+        const MB_ICONERROR: u32 = 0x0000_0010;
+        unsafe {
+            MessageBoxW(0, cuerpo.as_ptr(), cabecera.as_ptr(), MB_ICONERROR);
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn aviso(titulo: &str, texto: &str) {
+        eprintln!("[{titulo}] {texto}");
+    }
+
+    /// Falla de arranque: log siempre, cartel al usuario y salida ordenada.
+    pub fn reportar(fallo: &str) {
+        let ruta = ruta_log();
+        registrar(&format!("FALLO DE ARRANQUE: {fallo}"));
+        aviso(
+            "FocusCraft no pudo arrancar",
+            &format!(
+                "{fallo}\n\nDetalle completo en:\n{}",
+                ruta.display()
+            ),
+        );
+    }
 
     struct EstadoBackend {
         hijo: Mutex<Option<Child>>,
@@ -171,9 +241,10 @@ mod escritorio {
 
     fn lanzar_backend(modo: Modo, puerto: u16) -> Result<Child, String> {
         let mut comando;
+        let descripcion: String;
 
         if let Some(empaquetado) = backend_empaquetado() {
-            comando = Command::new(empaquetado);
+            comando = Command::new(&empaquetado);
             match modo {
                 Modo::Launcher => {
                     comando.arg("launcher");
@@ -183,9 +254,10 @@ mod escritorio {
                 }
             }
             comando.arg("--puerto").arg(puerto.to_string());
+            descripcion = format!("backend empaquetado {}", empaquetado.display());
         } else {
             let raiz = raiz_proyecto().ok_or_else(|| {
-                "no encontre la carpeta de FocusCraft (servidor.py y panel.py)".to_string()
+                "no encontre la carpeta de FocusCraft: faltan servidor.py, panel.py o nucleo/ cerca del .exe. Copia la carpeta completa del proyecto, no solo el ejecutable.".to_string()
             })?;
             let script = match modo {
                 Modo::Launcher => raiz.join("servidor.py"),
@@ -197,12 +269,31 @@ mod escritorio {
             if matches!(modo, Modo::Panel) {
                 comando.arg("--sin-ventana");
             }
+            descripcion = format!(
+                "python {} ejecutando {}",
+                python.display(),
+                script.display()
+            );
         }
 
-        comando
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+        registrar(&format!("lanzando backend: {descripcion} (puerto {puerto})"));
+
+        comando.stdin(Stdio::null());
+        // stdout y stderr del backend van al mismo log: si Python muere, queda el rastro.
+        match OpenOptions::new().create(true).append(true).open(ruta_log()) {
+            Ok(salida) => {
+                let copia = salida.try_clone();
+                comando.stdout(Stdio::from(salida));
+                if let Ok(copia) = copia {
+                    comando.stderr(Stdio::from(copia));
+                } else {
+                    comando.stderr(Stdio::null());
+                }
+            }
+            Err(_) => {
+                comando.stdout(Stdio::null()).stderr(Stdio::null());
+            }
+        }
 
         #[cfg(windows)]
         {
@@ -213,7 +304,7 @@ mod escritorio {
 
         comando
             .spawn()
-            .map_err(|fallo| format!("no pude arrancar el backend: {fallo}"))
+            .map_err(|fallo| format!("no pude arrancar el backend ({descripcion}): {fallo}"))
     }
 
     fn esperar_backend(puerto: u16, hijo: &mut Child) -> Result<(), String> {
@@ -262,6 +353,7 @@ mod escritorio {
 
     pub fn configurar(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         let modo = Modo::desde_args();
+        registrar(&format!("arranque modo {modo:?} (pid {})", std::process::id()));
         let puerto = puerto_libre().map_err(|e| format!("sin puerto libre: {e}"))?;
         let mut hijo = lanzar_backend(modo, puerto)?;
         esperar_backend(puerto, &mut hijo)?;
@@ -270,9 +362,10 @@ mod escritorio {
         app.manage(EstadoBackend {
             hijo: Mutex::new(Some(hijo)),
         });
-        eprintln!("[focuscraft] backend {modo:?} pid {pid} en 127.0.0.1:{puerto}");
+        registrar(&format!("backend {modo:?} pid {pid} escuchando en 127.0.0.1:{puerto}"));
 
         abrir_ventana(app, modo, puerto)?;
+        registrar("ventana abierta");
 
         // Si el backend muere solo, la ventana no sirve: cerramos todo.
         let handle = app.handle().clone();
@@ -287,8 +380,19 @@ mod escritorio {
                 break;
             };
             match proceso.try_wait() {
-                Ok(Some(_)) | Err(_) => {
+                Ok(Some(codigo)) => {
                     drop(guardia);
+                    registrar(&format!(
+                        "el backend termino solo (codigo {codigo:?}); cierro la ventana"
+                    ));
+                    handle.exit(1);
+                    break;
+                }
+                Err(fallo) => {
+                    drop(guardia);
+                    registrar(&format!(
+                        "no pude consultar el backend ({fallo}); cierro la ventana"
+                    ));
                     handle.exit(1);
                     break;
                 }
@@ -334,7 +438,12 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![conectar])
         .setup(|app| {
             #[cfg(desktop)]
-            escritorio::configurar(app)?;
+            {
+                if let Err(fallo) = escritorio::configurar(app) {
+                    escritorio::reportar(&fallo.to_string());
+                    std::process::exit(1);
+                }
+            }
             #[cfg(mobile)]
             abrir_conexion(app)?;
             Ok(())
@@ -344,7 +453,7 @@ pub fn run() {
 
     #[cfg(desktop)]
     app.run(|handle, evento| match evento {
-        RunEvent::ExitRequested { .. } | RunEvent::Exit => escritorio::al_salir(handle),
+        tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => escritorio::al_salir(handle),
         _ => {}
     });
 
