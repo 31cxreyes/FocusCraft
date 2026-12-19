@@ -736,17 +736,31 @@ class PanelBackend(unittest.TestCase):
         self.addCleanup(self.servidor.server_close)
         self.addCleanup(self.servidor.shutdown)
 
-    def _post_vpn(self, cuerpo):
+    def _post_vpn_crudo(self, texto):
         conexion = http.client.HTTPConnection(
             "127.0.0.1", self.servidor.server_address[1], timeout=5)
         try:
             conexion.request("POST", "/api/vpn-reiniciar",
-                             body=json.dumps(cuerpo),
+                             body=texto,
                              headers={"Content-Type": "application/json"})
             respuesta = conexion.getresponse()
             return respuesta.status, json.loads(respuesta.read())
         finally:
             conexion.close()
+
+    def _post_vpn(self, cuerpo):
+        return self._post_vpn_crudo(json.dumps(cuerpo))
+
+    def test_json_malformado_no_desconecta_ni_reinicia(self):
+        for crudo in ("{", "no es json", "[]", "\"proton\""):
+            with mock.patch.object(panel.control, "vpn_y_reiniciar") as vpn, \
+                 mock.patch.object(panel.control, "reiniciar") as reiniciar:
+                codigo, datos = self._post_vpn_crudo(crudo)
+            self.assertEqual(codigo, 400)
+            self.assertFalse(datos["ok"])
+            self.assertIn("motivo", datos)
+            vpn.assert_not_called()
+            reiniciar.assert_not_called()
 
     def test_reenvia_cual_al_control(self):
         with mock.patch.object(panel.control, "vpn_y_reiniciar",

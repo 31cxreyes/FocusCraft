@@ -62,13 +62,22 @@ class Manejador(BaseHTTPRequestHandler):
         self.wfile.write(crudo)
 
     def _cuerpo(self) -> dict:
-        largo = int(self.headers.get("Content-Length") or 0)
+        try:
+            largo = int(self.headers.get("Content-Length") or 0)
+        except ValueError as fallo:
+            raise ValueError("Content-Length inválido") from fallo
+        if largo < 0:
+            raise ValueError("Content-Length inválido")
         if not largo:
             return {}
+        crudo = self.rfile.read(largo)
         try:
-            return json.loads(self.rfile.read(largo).decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return {}
+            datos = json.loads(crudo.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as fallo:
+            raise ValueError("cuerpo JSON inválido") from fallo
+        if not isinstance(datos, dict):
+            raise ValueError("el cuerpo debe ser un objeto JSON")
+        return datos
 
     def do_GET(self) -> None:  # noqa: N802
         ruta = urlparse(self.path).path
@@ -93,7 +102,11 @@ class Manejador(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         ruta = urlparse(self.path).path
-        cuerpo = self._cuerpo()
+        try:
+            cuerpo = self._cuerpo()
+        except ValueError as fallo:
+            self._json({"ok": False, "motivo": str(fallo)}, 400)
+            return
         if ruta == "/api/iniciar":
             try:
                 self._json(control.iniciar(DATOS))
