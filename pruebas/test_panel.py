@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import http.client
+import json
+import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import panel
 from nucleo import control
 
 AHORA = 1_800_000_000.0
@@ -172,6 +178,28 @@ class Agente(unittest.TestCase):
         self.assertIn("--secret-path", orden)
         self.assertIn(str(self.secreto_dir / "playit.toml"), orden)
         self.assertIn("--log-path", orden)
+        self.assertEqual(popen.call_args.kwargs["creationflags"], control.CREACION_AGENTE)
+
+    def test_agente_sale_despegado_del_panel(self):
+        self.assertTrue(control.CREACION_AGENTE & getattr(subprocess, "DETACHED_PROCESS", 0))
+        self.assertTrue(control.CREACION_AGENTE & getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+
+    def test_matar_agente_verifica_que_no_quede_ninguno(self):
+        with mock.patch.object(control.subprocess, "run") as correr, \
+             mock.patch.object(control.salud, "agente_corriendo",
+                               side_effect=[True, True, False]) as vivo, \
+             mock.patch.object(control.time, "sleep"):
+            self.assertTrue(control._matar_agente())
+        self.assertEqual(correr.call_args[0][0], ["taskkill", "/IM", "playitd.exe", "/T", "/F"])
+        self.assertEqual(vivo.call_count, 3)
+
+    def test_matar_agente_falla_si_sigue_vivo(self):
+        with mock.patch.object(control.subprocess, "run"), \
+             mock.patch.object(control.salud, "agente_corriendo", return_value=True) as vivo, \
+             mock.patch.object(control.time, "sleep") as dormir:
+            self.assertFalse(control._matar_agente())
+        self.assertEqual(vivo.call_count, 40)
+        self.assertEqual(dormir.call_count, 40)
 
     def test_arranca_sin_proxies_heredados(self):
         entorno = {
@@ -226,6 +254,104 @@ class Agente(unittest.TestCase):
             datos = control.agente(self.datos)
         self.assertFalse(datos["ok"])
         self.assertIn("configurado", datos["motivo"])
+
+
+class BuscarExterno(unittest.TestCase):
+    def tearDown(self):
+        control._externo_cache.update(cuando=0.0, valor=None)
+
+    def _resultado(self, stdout):
+        return mock.Mock(stdout=stdout, stderr="", returncode=0)
+
+    def test_parsea_varios_pids_y_ordena_por_inicio(self):
+        salida = "20001 1700000010\n19200 1700000000\n"
+        with mock.patch.object(control.os, "name", "nt"), \
+             mock.patch.object(control.subprocess, "run",
+                               return_value=self._resultado(salida)) as correr:
+            datos = control._buscar_externo(forzar=True)
+        self.assertEqual(datos, {"pid": 19200, "inicio": 1700000000,
+                                 "pids": [19200, 20001]})
+        orden = correr.call_args[0][0]
+        self.assertEqual(orden[0], control.entorno.powershell())
+        guion = orden[-1]
+        for pieza in ("servidor-create", "user_jvm_args.txt", "win_args.txt",
+                      "nogui", "\\datos\\java\\*", "Win32_Process"):
+            self.assertIn(pieza, guion)
+
+    def test_un_solo_pid(self):
+        with mock.patch.object(control.os, "name", "nt"), \
+             mock.patch.object(control.subprocess, "run",
+                               return_value=self._resultado("19200 0\n")):
+            datos = control._buscar_externo(forzar=True)
+        self.assertEqual(datos, {"pid": 19200, "inicio": 0, "pids": [19200]})
+
+    def test_sin_java_devuelve_none(self):
+        with mock.patch.object(control.os, "name", "nt"), \
+             mock.patch.object(control.subprocess, "run",
+                               return_value=self._resultado("")):
+            self.assertIsNone(control._buscar_externo(forzar=True))
+
+    def test_fuera_de_windows_no_busca(self):
+        with mock.patch.object(control.os, "name", "posix"), \
+             mock.patch.object(control.subprocess, "run") as correr:
+            self.assertIsNone(control._buscar_externo(forzar=True))
+        correr.assert_not_called()
+
+
+class PausaWatchdog(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.datos = Path(self.tmp.name)
+
+    def tearDown(self):
+        with control._cerrojo:
+            control._reiniciando_desde = None
+            control._reinicio_error = ""
+        self.tmp.cleanup()
+
+    def test_marcar_y_quitar_con_token_propio(self):
+        ruta, token = control._marcar_pausa(self.datos)
+        self.assertTrue(token)
+        self.assertEqual(ruta, self.datos / "watchdog" / "pausa-panel.txt")
+        self.assertEqual(ruta.read_text(encoding="utf-8"), token)
+        control._quitar_pausa(ruta, token)
+        self.assertFalse(ruta.exists())
+
+    def test_no_quita_marca_ajena(self):
+        ruta, token = control._marcar_pausa(self.datos)
+        control._quitar_pausa(ruta, "otro-token")
+        self.assertTrue(ruta.exists())
+        self.assertEqual(ruta.read_text(encoding="utf-8"), token)
+
+    def test_token_vacio_no_toca_archivo(self):
+        ruta = control._marca_pausa(self.datos)
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_text("ajeno", encoding="utf-8")
+        control._quitar_pausa(ruta, "")
+        self.assertTrue(ruta.exists())
+
+    def test_reinicio_en_hilo_quita_su_marca_aun_con_error(self):
+        ruta, token = control._marcar_pausa(self.datos)
+        control._reiniciando_desde = 1.0
+        with mock.patch.object(control, "_buscar_externo", return_value=None), \
+             mock.patch.object(control.latidos, "latido",
+                               return_value={"online": False}), \
+             mock.patch.object(control, "agente", side_effect=RuntimeError("boom")):
+            control._reiniciar_en_hilo(self.datos, ruta, token)
+        self.assertFalse(ruta.exists())
+        self.assertIn("boom", control._reinicio_error)
+
+    def test_reinicio_en_hilo_respeta_marca_de_otro(self):
+        ruta, _token = control._marcar_pausa(self.datos)
+        ruta.write_text("ajeno", encoding="utf-8")
+        control._reiniciando_desde = 1.0
+        with mock.patch.object(control, "_buscar_externo", return_value=None), \
+             mock.patch.object(control.latidos, "latido",
+                               return_value={"online": False}), \
+             mock.patch.object(control, "agente", side_effect=RuntimeError("boom")):
+            control._reiniciar_en_hilo(self.datos, ruta, "token-viejo")
+        self.assertTrue(ruta.exists())
+        self.assertEqual(ruta.read_text(encoding="utf-8"), "ajeno")
 
 
 class Acciones(unittest.TestCase):
@@ -328,6 +454,38 @@ class Acciones(unittest.TestCase):
         self.assertTrue(datos["forzado"])
         matar.assert_called_once_with(9)
 
+    def test_detener_externo_apaga_todos_los_pids(self):
+        externo = {"pid": 9, "inicio": 0, "pids": [9, 10]}
+        with mock.patch.object(control, "_buscar_externo", return_value=externo), \
+             mock.patch.object(control, "_parar_externo",
+                               return_value={"ok": True, "via": "ctrl-c"}) as parar, \
+             mock.patch.object(control, "_matar") as matar:
+            datos = control.detener(Path("datos"))
+        self.assertTrue(datos["ok"])
+        self.assertEqual([llamada[0] for llamada in parar.call_args_list],
+                         [(Path("datos"), 9), (Path("datos"), 10)])
+        matar.assert_not_called()
+
+    def test_detener_externo_forzar_mata_todos_los_pids(self):
+        externo = {"pid": 9, "inicio": 0, "pids": [9, 10]}
+        with mock.patch.object(control, "_buscar_externo", return_value=externo), \
+             mock.patch.object(control, "_matar", return_value=True) as matar:
+            datos = control.detener(Path("datos"), forzar=True)
+        self.assertTrue(datos["ok"])
+        self.assertEqual([llamada[0][0] for llamada in matar.call_args_list], [9, 10])
+
+    def test_detener_externo_informa_si_uno_no_se_apaga(self):
+        externo = {"pid": 9, "inicio": 0, "pids": [9, 10]}
+        with mock.patch.object(control, "_buscar_externo", return_value=externo), \
+             mock.patch.object(control, "_parar_externo",
+                               side_effect=[{"ok": True},
+                                            {"ok": False, "motivo": "sin consola"}]):
+            datos = control.detener(Path("datos"))
+        self.assertFalse(datos["ok"])
+        self.assertEqual(datos["pid"], 10)
+        self.assertIn("sin consola", datos["motivo"])
+        self.assertIsNone(control._apagando_desde)
+
     def test_detener_sin_proceso_ni_puerto_ya_apagado(self):
         with mock.patch.object(control, "_buscar_externo", return_value=None), \
              mock.patch.object(control.latidos, "latido", return_value={"online": False}):
@@ -352,24 +510,43 @@ class Acciones(unittest.TestCase):
 
     def test_reiniciar_lanza_hilo(self):
         with mock.patch.object(control.dedicado, "instalado", return_value=True), \
+             mock.patch.object(control, "_marcar_pausa",
+                               return_value=(Path("marca.txt"), "tok")) as marcar, \
              mock.patch.object(control.threading, "Thread") as hilo:
             datos = control.reiniciar(Path("datos"))
         self.assertTrue(datos["ok"])
         self.assertEqual(datos["accion"], "reiniciando")
         self.assertIsNotNone(control._reiniciando_desde)
+        marcar.assert_called_once_with(Path("datos"))
         hilo.assert_called_once()
         self.assertEqual(hilo.call_args.kwargs["target"], control._reiniciar_en_hilo)
+        self.assertEqual(hilo.call_args.kwargs["args"],
+                         (Path("datos"), Path("marca.txt"), "tok"))
         hilo.return_value.start.assert_called_once_with()
+
+    def test_reiniciar_quita_marca_si_el_hilo_no_arranca(self):
+        with mock.patch.object(control.dedicado, "instalado", return_value=True), \
+             mock.patch.object(control, "_marcar_pausa",
+                               return_value=(Path("marca.txt"), "tok")), \
+             mock.patch.object(control, "_quitar_pausa") as quitar, \
+             mock.patch.object(control.threading, "Thread") as hilo:
+            hilo.return_value.start.side_effect = RuntimeError("sin hilo")
+            datos = control.reiniciar(Path("datos"))
+        self.assertFalse(datos["ok"])
+        self.assertIn("sin hilo", datos["motivo"])
+        quitar.assert_called_once_with(Path("marca.txt"), "tok")
+        self.assertIsNone(control._reiniciando_desde)
 
     def test_reinicio_completo_apaga_levanta_tunel_y_prende(self):
         control._reiniciando_desde = 1.0
         with mock.patch.object(control, "_buscar_externo",
-                               return_value={"pid": 9, "inicio": 0}), \
+                               side_effect=[{"pid": 9, "inicio": 0}, None]), \
              mock.patch.object(control.latidos, "latido",
-                               return_value={"online": True}), \
+                               return_value={"online": False}) as latido, \
              mock.patch.object(control, "detener",
                                return_value={"ok": True, "accion": "deteniendo"}) as detener, \
              mock.patch.object(control, "_esperar_apagado", return_value=True) as esperar, \
+             mock.patch.object(control, "_matar") as matar, \
              mock.patch.object(control, "agente",
                                return_value={"ok": True}) as agente, \
              mock.patch.object(control, "iniciar",
@@ -377,8 +554,10 @@ class Acciones(unittest.TestCase):
             control._reiniciar_en_hilo(Path("datos"))
         detener.assert_called_once()
         esperar.assert_called_once_with(9, control.ESPERA_APAGADO)
+        matar.assert_not_called()
         agente.assert_called_once_with(Path("datos"), reiniciar=True)
         iniciar.assert_called_once_with(Path("datos"), _interno=True, _tunel=False)
+        latido.assert_called_once()
         self.assertIsNone(control._reiniciando_desde)
         self.assertEqual(control._reinicio_error, "")
 
@@ -398,39 +577,94 @@ class Acciones(unittest.TestCase):
         iniciar.assert_called_once_with(Path("datos"), _interno=True, _tunel=False)
         self.assertIsNone(control._reiniciando_desde)
 
-    def test_reinicio_falla_si_no_puede_apagar(self):
+    def test_reinicio_fuerza_java_que_queda_tras_espera(self):
+        control._reiniciando_desde = 1.0
+        restantes = {"pid": 9, "inicio": 0, "pids": [9, 10]}
+        with mock.patch.object(control, "_buscar_externo",
+                               side_effect=[restantes, restantes]), \
+             mock.patch.object(control.latidos, "latido",
+                               return_value={"online": False}), \
+             mock.patch.object(control, "detener",
+                               return_value={"ok": True, "accion": "deteniendo"}), \
+             mock.patch.object(control, "_esperar_apagado",
+                               side_effect=[False, True]) as esperar, \
+             mock.patch.object(control, "_matar", return_value=True) as matar, \
+             mock.patch.object(control, "agente",
+                               return_value={"ok": True}) as agente, \
+             mock.patch.object(control, "iniciar",
+                               return_value={"ok": True}) as iniciar:
+            control._reiniciar_en_hilo(Path("datos"))
+        self.assertEqual([c[0][0] for c in matar.call_args_list], [9, 10])
+        self.assertEqual(esperar.call_args_list,
+                         [mock.call(9, control.ESPERA_APAGADO),
+                          mock.call([9, 10], 15.0)])
+        agente.assert_called_once_with(Path("datos"), reiniciar=True)
+        iniciar.assert_called_once_with(Path("datos"), _interno=True, _tunel=False)
+        self.assertEqual(control._reinicio_error, "")
+
+    def test_reinicio_forzado_tras_fallo_de_parada_guardada(self):
+        control._reiniciando_desde = 1.0
+        restantes = {"pid": 9, "inicio": 0, "pids": [9]}
+        with mock.patch.object(control, "_buscar_externo",
+                               side_effect=[restantes, restantes]), \
+             mock.patch.object(control.latidos, "latido",
+                               return_value={"online": False}), \
+             mock.patch.object(control, "detener",
+                               return_value={"ok": False, "motivo": "trabado"}), \
+             mock.patch.object(control, "_esperar_apagado", return_value=True) as esperar, \
+             mock.patch.object(control, "_matar", return_value=True) as matar, \
+             mock.patch.object(control, "agente",
+                               return_value={"ok": True}) as agente, \
+             mock.patch.object(control, "iniciar",
+                               return_value={"ok": True}) as iniciar:
+            control._reiniciar_en_hilo(Path("datos"))
+        matar.assert_called_once_with(9)
+        esperar.assert_called_once_with([9], 15.0)
+        agente.assert_called_once_with(Path("datos"), reiniciar=True)
+        iniciar.assert_called_once_with(Path("datos"), _interno=True, _tunel=False)
+        self.assertEqual(control._reinicio_error, "")
+
+    def test_reinicio_falla_si_el_puerto_sigue_arriba_sin_proceso(self):
         control._reiniciando_desde = 1.0
         with mock.patch.object(control, "_buscar_externo",
-                               return_value={"pid": 9, "inicio": 0}), \
+                               side_effect=[{"pid": 9, "inicio": 0}, None]), \
              mock.patch.object(control.latidos, "latido",
                                return_value={"online": True}), \
              mock.patch.object(control, "detener",
                                return_value={"ok": False, "motivo": "trabado"}), \
              mock.patch.object(control, "_esperar_apagado") as esperar, \
+             mock.patch.object(control, "_matar") as matar, \
              mock.patch.object(control, "agente") as agente, \
              mock.patch.object(control, "iniciar") as iniciar:
             control._reiniciar_en_hilo(Path("datos"))
         self.assertIn("trabado", control._reinicio_error)
         esperar.assert_not_called()
+        matar.assert_not_called()
         agente.assert_not_called()
         iniciar.assert_not_called()
         self.assertIsNone(control._reiniciando_desde)
 
     def test_reinicio_falla_si_no_termina_de_apagarse(self):
         control._reiniciando_desde = 1.0
+        restantes = {"pid": 9, "inicio": 0, "pids": [9]}
         with mock.patch.object(control, "_buscar_externo",
-                               return_value={"pid": 9, "inicio": 0}), \
+                               side_effect=[restantes, restantes]), \
              mock.patch.object(control.latidos, "latido",
                                return_value={"online": True}), \
              mock.patch.object(control, "detener",
                                return_value={"ok": True}), \
-             mock.patch.object(control, "_esperar_apagado", return_value=False), \
+             mock.patch.object(control, "_esperar_apagado",
+                               side_effect=[False, False]) as esperar, \
+             mock.patch.object(control, "_matar", return_value=True) as matar, \
              mock.patch.object(control, "agente") as agente, \
              mock.patch.object(control, "iniciar") as iniciar:
             control._reiniciar_en_hilo(Path("datos"))
         self.assertIn("no terminó de apagarse", control._reinicio_error)
+        matar.assert_called_once_with(9)
+        self.assertEqual(esperar.call_count, 2)
         agente.assert_not_called()
         iniciar.assert_not_called()
+        self.assertIsNone(control._reiniciando_desde)
 
     def test_reinicio_falla_si_no_puede_volver_a_prender(self):
         control._reiniciando_desde = 1.0
@@ -444,31 +678,104 @@ class Acciones(unittest.TestCase):
         self.assertIn("puerto ocupado", control._reinicio_error)
         self.assertIsNone(control._reiniciando_desde)
 
-    def test_vpn_y_reiniciar_apaga_vpn_y_reinicia(self):
+    def test_vpn_y_reiniciar_apaga_vpn_elegida_y_reinicia(self):
         with mock.patch.object(control.vpn, "apagar",
-                               return_value={"ok": True, "hechos": ["WARP desconectado"],
+                               return_value={"ok": True, "cual": "proton",
+                                             "hechos": ["Proton VPN desconectado"],
                                              "fallos": []}) as apagar, \
              mock.patch.object(control, "reiniciar",
                                return_value={"ok": True, "accion": "reiniciando"}) as reiniciar:
-            datos = control.vpn_y_reiniciar(Path("datos"))
+            datos = control.vpn_y_reiniciar(Path("datos"), "proton")
         self.assertTrue(datos["ok"])
         self.assertEqual(datos["accion"], "reiniciando")
-        self.assertEqual(datos["vpn"]["hechos"], ["WARP desconectado"])
+        self.assertEqual(datos["vpn"]["cual"], "proton")
+        self.assertEqual(datos["vpn"]["hechos"], ["Proton VPN desconectado"])
         self.assertNotIn("motivo", datos)
-        apagar.assert_called_once_with()
+        apagar.assert_called_once_with("proton")
         reiniciar.assert_called_once_with(Path("datos"))
+
+    def test_vpn_y_reiniciar_por_defecto_ambos(self):
+        with mock.patch.object(control.vpn, "apagar",
+                               return_value={"ok": True, "cual": "ambos",
+                                             "hechos": [], "fallos": []}) as apagar, \
+             mock.patch.object(control, "reiniciar",
+                               return_value={"ok": True, "accion": "reiniciando"}):
+            control.vpn_y_reiniciar(Path("datos"))
+        apagar.assert_called_once_with("ambos")
+
+    def test_vpn_y_reiniciar_rechaza_opcion_desconocida(self):
+        with mock.patch.object(control, "reiniciar") as reiniciar:
+            datos = control.vpn_y_reiniciar(Path("datos"), "nordvpn")
+        self.assertFalse(datos["ok"])
+        self.assertEqual(datos["accion"], "")
+        self.assertFalse(datos["vpn"]["ok"])
+        self.assertIn("nordvpn", datos["motivo"])
+        self.assertEqual(datos["vpn"], {"ok": False, "cual": "nordvpn",
+                                        "hechos": [], "fallos": [datos["motivo"]]})
+        reiniciar.assert_not_called()
 
     def test_vpn_y_reiniciar_informa_fallo_con_detalle_vpn(self):
         with mock.patch.object(control.vpn, "apagar",
-                               return_value={"ok": False, "hechos": ["WARP desconectado"],
-                                             "fallos": ["no pude detener ProtonVPN Service"]}), \
+                               return_value={"ok": False, "cual": "ambos",
+                                             "hechos": ["WARP desconectado"],
+                                             "fallos": ["no pude desconectar Proton VPN"]}), \
              mock.patch.object(control, "reiniciar",
                                return_value={"ok": False, "motivo": "falta instalar el dedicado"}):
-            datos = control.vpn_y_reiniciar(Path("datos"))
+            datos = control.vpn_y_reiniciar(Path("datos"), "ambos")
         self.assertFalse(datos["ok"])
         self.assertIn("falta instalar", datos["motivo"])
         self.assertIn("WARP desconectado", datos["motivo"])
-        self.assertIn("ProtonVPN Service", datos["motivo"])
+        self.assertIn("no pude desconectar Proton VPN", datos["motivo"])
+
+
+class PanelBackend(unittest.TestCase):
+    def setUp(self):
+        self.servidor = ThreadingHTTPServer(("127.0.0.1", 0), panel.Manejador)
+        self.hilo = threading.Thread(target=self.servidor.serve_forever, daemon=True)
+        self.hilo.start()
+        self.addCleanup(self.servidor.server_close)
+        self.addCleanup(self.servidor.shutdown)
+
+    def _post_vpn(self, cuerpo):
+        conexion = http.client.HTTPConnection(
+            "127.0.0.1", self.servidor.server_address[1], timeout=5)
+        try:
+            conexion.request("POST", "/api/vpn-reiniciar",
+                             body=json.dumps(cuerpo),
+                             headers={"Content-Type": "application/json"})
+            respuesta = conexion.getresponse()
+            return respuesta.status, json.loads(respuesta.read())
+        finally:
+            conexion.close()
+
+    def test_reenvia_cual_al_control(self):
+        with mock.patch.object(panel.control, "vpn_y_reiniciar",
+                               return_value={"ok": True, "accion": "reiniciando",
+                                             "vpn": {"ok": True, "cual": "proton",
+                                                     "hechos": [], "fallos": []}}) as vpn:
+            codigo, datos = self._post_vpn({"cual": "proton"})
+        self.assertEqual(codigo, 200)
+        self.assertTrue(datos["ok"])
+        vpn.assert_called_once_with(panel.DATOS, "proton")
+
+    def test_sin_cual_usa_ambos(self):
+        with mock.patch.object(panel.control, "vpn_y_reiniciar",
+                               return_value={"ok": True, "accion": "reiniciando",
+                                             "vpn": {"ok": True, "cual": "ambos",
+                                                     "hechos": [], "fallos": []}}) as vpn:
+            codigo, datos = self._post_vpn({})
+        self.assertEqual(codigo, 200)
+        self.assertTrue(datos["ok"])
+        vpn.assert_called_once_with(panel.DATOS, "ambos")
+
+    def test_opcion_invalida_no_reinicia(self):
+        with mock.patch.object(panel.control, "reiniciar") as reiniciar:
+            codigo, datos = self._post_vpn({"cual": "nordvpn"})
+        self.assertEqual(codigo, 200)
+        self.assertFalse(datos["ok"])
+        self.assertEqual(datos["accion"], "")
+        self.assertIn("nordvpn", datos["motivo"])
+        reiniciar.assert_not_called()
 
 
 class ParadaExterna(unittest.TestCase):

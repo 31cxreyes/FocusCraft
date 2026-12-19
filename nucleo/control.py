@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -27,6 +28,11 @@ INSTANCIA = "create"
 CACHE_EXTERNO = 8.0
 ESPERA_APAGADO = 90.0
 LINEAS = 14
+PAUSA_VIGENCIA = 300.0
+CREACION_AGENTE = (
+    getattr(subprocess, "DETACHED_PROCESS", 0)
+    | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+)
 
 _cerrojo = threading.Lock()
 _proceso: subprocess.Popen | None = None
@@ -70,38 +76,51 @@ def _recolectar() -> None:
         _apagando_desde = None
 
 
+# Un java del dedicado puede traer 'servidor-create' en la linea de comandos
+# (lanzado con rutas absolutas) o solo los @ relativos con cwd servidor-create.
+GUION_JAVA_SERVIDOR = (
+    "Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | "
+    "Where-Object { $c = $_.CommandLine; $c -and ("
+    "$c -like '*servidor-create*' -or ("
+    "$c -like '*user_jvm_args.txt*' -and "
+    "$c -like '*win_args.txt*' -and "
+    "$c -like '*nogui*' -and "
+    "$c -like '*\\datos\\java\\*')) } | "
+    "ForEach-Object { $i = 0; "
+    "try { $i = [int]((Get-Process -Id $_.ProcessId).StartTime.ToUniversalTime() "
+    "- [datetime]'1970-01-01').TotalSeconds } catch {}; "
+    "\"$($_.ProcessId) $i\" }"
+)
+
+
 def _buscar_externo(forzar: bool = False) -> dict | None:
-    """PID y hora de arranque del java del dedicado, si no lo prendimos nosotros."""
+    """PIDs y hora de arranque de los java del dedicado, si no los prendimos nosotros."""
     ahora = time.time()
     if not forzar and ahora - _externo_cache["cuando"] < CACHE_EXTERNO:
         return _externo_cache["valor"]
     valor = None
     if os.name == "nt":
-        guion = (
-            "$p = Get-CimInstance Win32_Process -Filter \"Name='java.exe'\" | "
-            "Where-Object { $_.CommandLine -and "
-            "$_.CommandLine -like '*servidor-create*' } | Select-Object -First 1; "
-            "if ($p) { $inicio = 0; "
-            "try { $inicio = [int]((Get-Process -Id $p.ProcessId).StartTime."
-            "ToUniversalTime() - [datetime]'1970-01-01').TotalSeconds } catch {}; "
-            "[pscustomobject]@{ pid = [int]$p.ProcessId; inicio = $inicio } | "
-            "ConvertTo-Json -Compress }"
-        )
         try:
             salida = subprocess.run(
-                [entorno.powershell(), "-NoProfile", "-Command", guion],
+                [entorno.powershell(), "-NoProfile", "-NonInteractive", "-Command",
+                 GUION_JAVA_SERVIDOR],
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
-                timeout=8, creationflags=entorno.creacion_sin_ventana(),
+                timeout=12, creationflags=entorno.creacion_sin_ventana(),
             )
-            texto = (salida.stdout or "").strip()
-            if texto:
-                datos = json.loads(texto)
-                if isinstance(datos, dict) and datos.get("pid"):
-                    valor = {
-                        "pid": int(datos["pid"]),
-                        "inicio": int(datos.get("inicio") or 0),
-                    }
-        except (OSError, subprocess.SubprocessError, ValueError, json.JSONDecodeError):
+            procesos = []
+            for linea in (salida.stdout or "").splitlines():
+                coincide = re.match(r"^\s*(\d+)\s+(\d+)\s*$", linea)
+                if coincide:
+                    procesos.append({"pid": int(coincide.group(1)),
+                                     "inicio": int(coincide.group(2))})
+            if procesos:
+                procesos.sort(key=lambda p: (p["inicio"] <= 0, p["inicio"], p["pid"]))
+                valor = {
+                    "pid": procesos[0]["pid"],
+                    "inicio": procesos[0]["inicio"],
+                    "pids": [p["pid"] for p in procesos],
+                }
+        except (OSError, subprocess.SubprocessError):
             valor = None
     _externo_cache["cuando"] = ahora
     _externo_cache["valor"] = valor
@@ -223,16 +242,16 @@ def _parar_externo(datos: Path, pid: int) -> dict:
 
 
 def _matar_agente() -> bool:
-    """Cierra playitd.exe para levantar uno nuevo sin proxies heredados."""
+    """Cierra todos los playitd.exe para levantar uno nuevo sin proxies heredados."""
     try:
         subprocess.run(
             ["taskkill", "/IM", "playitd.exe", "/T", "/F"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=10, creationflags=entorno.creacion_sin_ventana(),
+            timeout=15, creationflags=entorno.creacion_sin_ventana(),
         )
     except (OSError, subprocess.SubprocessError):
         pass
-    for _ in range(24):
+    for _ in range(40):
         if not salud.agente_corriendo():
             _agente_cache["cuando"] = 0.0
             _agente_cache["valor"] = False
@@ -274,7 +293,7 @@ def agente(datos: Path, reiniciar: bool = False) -> dict:
             cwd=str(exe.parent), stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             env=entorno.sin_proxy(),
-            creationflags=entorno.creacion_sin_ventana(),
+            creationflags=CREACION_AGENTE, close_fds=True,
         )
     except OSError as fallo:
         return {"ok": False, "motivo": str(fallo)}
@@ -471,9 +490,13 @@ def detener(datos: Path, forzar: bool = False) -> dict:
                 return {"ok": True, "accion": "ya-apagado"}
             return {"ok": False, "motivo": "el servidor responde pero no encuentro el proceso"}
 
+        pids = [int(uno) for uno in (externo.get("pids") or [externo["pid"]]) if uno]
+        pid = pids[0]
         if forzar:
-            if not _matar(externo["pid"]):
-                return {"ok": False, "motivo": "no pude terminar el proceso"}
+            fallaron = [uno for uno in pids if not _matar(uno)]
+            if fallaron:
+                return {"ok": False, "externo": True, "pid": fallaron[0],
+                        "motivo": "no pude terminar el proceso"}
             _externo_cache["cuando"] = 0.0
             _apagando_desde = time.time()
             _reinicio_error = ""
@@ -483,13 +506,17 @@ def detener(datos: Path, forzar: bool = False) -> dict:
             return {"ok": True, "accion": "deteniendo", "propio": False, "externo": True}
         _apagando_desde = time.time()
         _reinicio_error = ""
-        pid = externo["pid"]
 
     # fuera del cerrojo: pedir el apagado y esperar puede tardar varios segundos
-    parada = _parar_externo(datos, pid)
-    if not parada.get("ok"):
+    fallos: list[tuple[int, dict]] = []
+    for uno in pids:
+        parada = _parar_externo(datos, uno)
+        if not parada.get("ok"):
+            fallos.append((uno, parada))
+    if fallos:
         with _cerrojo:
             _apagando_desde = None
+        pid, parada = fallos[0]
         return {"ok": False, "externo": True, "pid": pid,
                 "motivo": parada.get("motivo") or "no pude apagar el servidor guardando"}
     with _cerrojo:
@@ -497,22 +524,67 @@ def detener(datos: Path, forzar: bool = False) -> dict:
     return {"ok": True, "accion": "deteniendo", "propio": False, "externo": True}
 
 
-def _esperar_apagado(pid_externo: int | None, limite: float) -> bool:
-    """Espera a que el proceso viejo muera y el puerto deje de responder."""
+def _lista_pids(valor) -> list[int]:
+    if valor is None:
+        return []
+    if isinstance(valor, (list, tuple, set)):
+        return [int(pid) for pid in valor if pid]
+    return [int(valor)]
+
+
+def _esperar_apagado(pid_externo: int | list[int] | None, limite: float) -> bool:
+    """Espera a que los procesos viejos mueran y el puerto deje de responder."""
+    externos = _lista_pids(pid_externo)
     fin = time.time() + limite
-    while time.time() < fin:
+    while True:
         with _cerrojo:
             _recolectar()
             propio = _vivo(_proceso)
-        externo = _pid_vivo(pid_externo) if pid_externo else False
-        if not propio and not externo and not latidos.latido(DIRECCION, limite=1.0).get("online"):
+        vivos = any(_pid_vivo(pid) for pid in externos)
+        if not propio and not vivos and not latidos.latido(DIRECCION, limite=1.0).get("online"):
             return True
+        if time.time() >= fin:
+            return False
         time.sleep(0.8)
-    return False
 
 
-def _reiniciar_en_hilo(datos: Path) -> None:
-    """Apaga guardando, levanta el tunel sin proxies y vuelve a prender."""
+def _marca_pausa(datos: Path) -> Path:
+    return Path(datos) / "watchdog" / "pausa-panel.txt"
+
+
+def _marcar_pausa(datos: Path) -> tuple[Path, str]:
+    """Avisa al vigilante que no toque servidor ni tunel mientras dura el reinicio."""
+    ruta = _marca_pausa(datos)
+    token = f"{os.getpid()}-{time.time_ns()}"
+    try:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_text(token, encoding="utf-8")
+    except OSError:
+        return ruta, ""
+    return ruta, token
+
+
+def _quitar_pausa(ruta: Path | None, token: str) -> None:
+    if ruta is None or not token:
+        return
+    ruta = Path(ruta)
+    try:
+        if ruta.read_text(encoding="utf-8").strip() == token:
+            ruta.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _pids_servidor_restantes() -> list[int]:
+    externo = _buscar_externo(forzar=True)
+    if not externo:
+        return []
+    return _lista_pids(externo.get("pids") or externo.get("pid"))
+
+
+def _reiniciar_en_hilo(datos: Path, marca: Path | None = None,
+                       token: str = "") -> None:
+    """Apaga guardando, cierra lo que quede, renueva el tunel y vuelve a prender."""
     global _reinicio_error, _reiniciando_desde
     try:
         with _cerrojo:
@@ -521,14 +593,25 @@ def _reiniciar_en_hilo(datos: Path) -> None:
         externo = None if propio else _buscar_externo(forzar=True)
         if propio or externo or latidos.latido(DIRECCION, limite=1.5).get("online"):
             parada = detener(datos)
-            if not parada.get("ok") and parada.get("accion") != "ya-apagado":
-                _reinicio_error = (parada.get("motivo")
-                                   or "no pude apagar el servidor para reiniciarlo")
-                return
-            pid_externo = None if propio else (externo or {}).get("pid")
-            if not _esperar_apagado(pid_externo, ESPERA_APAGADO):
+            if parada.get("ok") or parada.get("accion") == "ya-apagado":
+                pid_externo = None if propio else (externo or {}).get("pid")
+                _esperar_apagado(pid_externo, ESPERA_APAGADO)
+            # Si quedo algun java del dedicado vivo tras la espera, se cierra a la fuerza.
+            restantes = _pids_servidor_restantes()
+            with _cerrojo:
+                _recolectar()
+                if _vivo(_proceso) and _proceso.pid not in restantes:
+                    restantes.append(_proceso.pid)
+            for pid in restantes:
+                _matar(pid)
+            if restantes and not _esperar_apagado(restantes, 15.0):
                 _reinicio_error = ("el servidor no terminó de apagarse a tiempo; "
                                    "no lo reinicié")
+                return
+            if latidos.latido(DIRECCION, limite=1.5).get("online"):
+                _reinicio_error = (parada.get("motivo")
+                                   or "el servidor sigue respondiendo después de apagarlo; "
+                                      "no lo reinicié")
                 return
 
         agente(datos, reiniciar=True)
@@ -538,6 +621,7 @@ def _reiniciar_en_hilo(datos: Path) -> None:
     except Exception as fallo:  # noqa: BLE001
         _reinicio_error = f"{type(fallo).__name__}: {fallo}"
     finally:
+        _quitar_pausa(marca, token)
         with _cerrojo:
             _reiniciando_desde = None
 
@@ -553,16 +637,32 @@ def reiniciar(datos: Path) -> dict:
             return {"ok": True, "accion": "ya"}
         _reinicio_error = ""
         _reiniciando_desde = time.time()
-    hilo = threading.Thread(target=_reiniciar_en_hilo, args=(datos,),
+        marca, token = _marcar_pausa(datos)
+    hilo = threading.Thread(target=_reiniciar_en_hilo, args=(datos, marca, token),
                             daemon=True, name="reinicio-servidor")
-    hilo.start()
+    try:
+        hilo.start()
+    except RuntimeError as fallo:
+        _quitar_pausa(marca, token)
+        with _cerrojo:
+            _reiniciando_desde = None
+        return {"ok": False, "motivo": str(fallo)}
     return {"ok": True, "accion": "reiniciando"}
 
 
-def vpn_y_reiniciar(datos: Path) -> dict:
-    """Apaga los VPN de la PC y despues reinicia servidor y tunel."""
+def vpn_y_reiniciar(datos: Path, cual: str = "ambos") -> dict:
+    """Desactiva la VPN elegida y despues reinicia servidor y tunel."""
     datos = Path(datos)
-    reporte = vpn.apagar()
+    objetivo = vpn.normalizar_cual(cual)
+    if objetivo is None:
+        reporte = vpn.apagar(cual)
+        return {
+            "ok": False,
+            "accion": "",
+            "vpn": reporte,
+            "motivo": "; ".join(reporte.get("fallos") or []) or "opción de VPN no válida",
+        }
+    reporte = vpn.apagar(objetivo)
     arranque = reiniciar(datos)
     respuesta = {
         "ok": bool(arranque.get("ok")),

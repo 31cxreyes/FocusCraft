@@ -1,9 +1,9 @@
-"""Pruebas del apagado de VPN (WARP / Proton) sin tocar el sistema real."""
+"""Pruebas de la desconexión de VPN (WARP / Proton) sin tocar el sistema real."""
 
 from __future__ import annotations
 
 import base64
-import re
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -14,170 +14,228 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from nucleo import vpn
 
 
-class EstadoServicio(unittest.TestCase):
-    def test_corriendo(self):
-        with mock.patch.object(vpn, "_correr",
-                               return_value=(0, "STATE : 4 RUNNING")):
-            self.assertEqual(vpn._estado_servicio("CloudflareWARP"), "corriendo")
-
-    def test_start_pending_cuenta_como_corriendo(self):
-        with mock.patch.object(vpn, "_correr",
-                               return_value=(0, "STATE : 2 START_PENDING")):
-            self.assertEqual(vpn._estado_servicio("X"), "corriendo")
-
-    def test_parando(self):
-        with mock.patch.object(vpn, "_correr",
-                               return_value=(0, "STATE : 3 STOP_PENDING")):
-            self.assertEqual(vpn._estado_servicio("X"), "parando")
-
-    def test_detenido(self):
-        with mock.patch.object(vpn, "_correr",
-                               return_value=(0, "STATE : 1 STOPPED")):
-            self.assertEqual(vpn._estado_servicio("X"), "detenido")
-
-    def test_ausente_si_sc_falla(self):
-        with mock.patch.object(vpn, "_correr",
-                               return_value=(1060, "no existe")):
-            self.assertEqual(vpn._estado_servicio("X"), "ausente")
+class EntornoLimpio(unittest.TestCase):
+    def test_quita_cualquier_proxy(self):
+        entorno = {
+            "HTTP_PROXY": "http://127.0.0.1:40000",
+            "https_proxy": "http://127.0.0.1:40000",
+            "NO_PROXY": "localhost",
+            "FOCUSCODE_PROXY": "http://127.0.0.1:40000",
+            "PATH": r"C:\Windows",
+        }
+        with mock.patch.dict(vpn.os.environ, entorno, clear=True):
+            ambiente = vpn._entorno_limpio()
+        self.assertEqual(ambiente, {"PATH": r"C:\Windows"})
 
 
-class PararServicio(unittest.TestCase):
-    def test_ausente_o_detenido_no_llama_sc(self):
-        for estado in ("ausente", "detenido"):
-            with mock.patch.object(vpn, "_estado_servicio", return_value=estado), \
-                 mock.patch.object(vpn, "_correr") as correr:
-                self.assertTrue(vpn._parar_servicio("X"))
-            correr.assert_not_called()
+class Warp(unittest.TestCase):
+    CLI = Path(r"C:\Program Files\Cloudflare\Cloudflare WARP\warp-cli.exe")
 
-    def test_espera_hasta_detenerse(self):
-        estados = iter(["corriendo", "corriendo", "detenido"])
-        with mock.patch.object(vpn, "_estado_servicio",
-                               side_effect=lambda _n: next(estados)), \
-             mock.patch.object(vpn, "_correr", return_value=(0, "")) as correr, \
-             mock.patch.object(vpn.time, "sleep"):
-            self.assertTrue(vpn._parar_servicio("X", espera=5))
-        correr.assert_called_once_with(["sc.exe", "stop", "X"], limite=10)
+    def test_sin_cli_no_hace_nada(self):
+        with mock.patch.object(vpn, "_warp_cli", return_value=None), \
+             mock.patch.object(vpn, "_correr") as correr:
+            self.assertEqual(vpn._desconectar_warp(), ([], []))
+        correr.assert_not_called()
 
-    def test_falla_si_no_se_detiene(self):
-        with mock.patch.object(vpn, "_estado_servicio", return_value="corriendo"), \
-             mock.patch.object(vpn, "_correr", return_value=(0, "")), \
-             mock.patch.object(vpn.time, "sleep"):
-            self.assertFalse(vpn._parar_servicio("X", espera=0))
+    def test_desconectado_no_llama_disconnect(self):
+        with mock.patch.object(vpn, "_warp_cli", return_value=self.CLI), \
+             mock.patch.object(vpn, "_correr",
+                               return_value=(0, "Status update: Disconnected")) as correr:
+            self.assertEqual(vpn._desconectar_warp(), ([], []))
+        correr.assert_called_once_with([self.CLI, "status"], limite=10)
+
+    def test_conectado_desconecta(self):
+        def correr(orden, limite=15):
+            if orden[1] == "status":
+                return 0, "Status update: Connected"
+            if orden[1] == "disconnect":
+                return 0, "Success"
+            raise AssertionError(orden)
+
+        with mock.patch.object(vpn, "_warp_cli", return_value=self.CLI), \
+             mock.patch.object(vpn, "_correr", side_effect=correr) as ejecutar:
+            hechos, fallos = vpn._desconectar_warp()
+        self.assertEqual(hechos, ["WARP desconectado"])
+        self.assertEqual(fallos, [])
+        self.assertEqual([llamada[0][0][1] for llamada in ejecutar.call_args_list],
+                         ["status", "disconnect"])
+
+    def test_sin_demonio_no_reporta_fallo(self):
+        with mock.patch.object(vpn, "_warp_cli", return_value=self.CLI), \
+             mock.patch.object(vpn, "_correr", return_value=(1, "Unable to connect")):
+            self.assertEqual(vpn._desconectar_warp(), ([], []))
+
+    def test_falla_disconnect(self):
+        def correr(orden, limite=15):
+            if orden[1] == "status":
+                return 0, "Status update: Connected"
+            return 1, "No se pudo desconectar\nError 42"
+
+        with mock.patch.object(vpn, "_warp_cli", return_value=self.CLI), \
+             mock.patch.object(vpn, "_correr", side_effect=correr):
+            hechos, fallos = vpn._desconectar_warp()
+        self.assertEqual(hechos, [])
+        self.assertEqual(len(fallos), 1)
+        self.assertIn("WARP", fallos[0])
+        self.assertIn("Error 42", fallos[0])
 
 
-class Elevar(unittest.TestCase):
-    def test_un_solo_uac_con_servicios_y_procesos(self):
-        with mock.patch.object(vpn, "_correr", return_value=(0, "")) as correr:
-            self.assertTrue(vpn._elevar(
-                ["CloudflareWARP", "ProtonVPN Service"],
-                ["ProtonVPN.Client.exe", "Cloudflare WARP.exe"],
-            ))
-        correr.assert_called_once()
+class ProtonInterpretacion(unittest.TestCase):
+    def test_ausente(self):
+        self.assertEqual(vpn._interpretar_proton({"ausente": True}), ([], []))
+
+    def test_ya_desconectado(self):
+        self.assertEqual(
+            vpn._interpretar_proton({"ok": True, "ya": True, "boton": "Conectar"}),
+            ([], []))
+
+    def test_desconectado_ahora(self):
+        self.assertEqual(
+            vpn._interpretar_proton({"ok": True, "ya": False, "boton": "Conectar"}),
+            (["Proton VPN desconectado"], []))
+
+    def test_error_del_guion(self):
+        hechos, fallos = vpn._interpretar_proton(
+            {"ok": False, "motivo": "Proton VPN no confirmó la desconexión"})
+        self.assertEqual(hechos, [])
+        self.assertEqual(fallos, ["Proton VPN no confirmó la desconexión"])
+
+    def test_error_sin_motivo(self):
+        _, fallos = vpn._interpretar_proton({"ok": False})
+        self.assertEqual(len(fallos), 1)
+        self.assertIn("Proton VPN", fallos[0])
+
+
+class ProtonGuion(unittest.TestCase):
+    def test_guion_solo_usa_ui_automation(self):
+        guion = vpn.GUION_PROTON
+        for pieza in ("UIAutomationClient", "UIAutomationTypes",
+                      "ConnectionCardConnectButton", "WinUIDesktopWin32WindowClass",
+                      "InvokePattern", "ConvertTo-Json"):
+            self.assertIn(pieza, guion)
+        bajo = guion.lower()
+        for prohibido in ("stop-process", "stop-service", "taskkill", "kill", "sc.exe"):
+            self.assertNotIn(prohibido, bajo)
+
+    def test_modulo_sin_cierres_de_procesos_ni_servicios(self):
+        fuente = Path(vpn.__file__).read_text(encoding="utf-8").lower()
+        for prohibido in ("taskkill", "stop-process", "stop-service", "sc.exe", "sc stop"):
+            self.assertNotIn(prohibido, fuente)
+
+    def test_invoca_powershell_sta_con_guion_codificado(self):
+        respuesta = json.dumps({"ok": True, "ya": False, "boton": "Conectar"})
+        with mock.patch.object(vpn.os, "name", "nt"), \
+             mock.patch.object(vpn, "_correr", return_value=(0, respuesta)) as correr:
+            hechos, fallos = vpn._desconectar_proton()
+        self.assertEqual(hechos, ["Proton VPN desconectado"])
+        self.assertEqual(fallos, [])
         orden = correr.call_args[0][0]
         self.assertEqual(orden[0], vpn.powershell())
-        comando = " ".join(orden)
-        self.assertIn("-Verb RunAs", comando)
-        self.assertIn("-Wait", comando)
-        self.assertIn("-WindowStyle Hidden", comando)
-        self.assertIn("-EncodedCommand", comando)
-        codificado = orden[orden.index("-Command") + 1]
-        coincide = re.search(r"'-EncodedCommand','([^']+)'", codificado)
-        self.assertIsNotNone(coincide)
-        guion = base64.b64decode(coincide.group(1)).decode("utf-16-le")
-        self.assertIn("CloudflareWARP", guion)
-        self.assertIn("ProtonVPN Service", guion)
-        self.assertIn("ProtonVPN.Client", guion)
-        self.assertIn("Cloudflare WARP", guion)
-        self.assertIn("Stop-Service", guion)
-        self.assertIn("Stop-Process", guion)
+        self.assertIn("-STA", orden)
+        self.assertIn("-EncodedCommand", orden)
+        codificado = orden[orden.index("-EncodedCommand") + 1]
+        guion = base64.b64decode(codificado).decode("utf-16-le")
+        self.assertEqual(guion, vpn.GUION_PROTON)
 
-    def test_falla_si_start_process_devuelve_error(self):
-        with mock.patch.object(vpn, "_correr", return_value=(1, "cancelado")):
-            self.assertFalse(vpn._elevar(["CloudflareWARP"], []))
+    def test_tolera_texto_antes_del_json(self):
+        salida = "ruido inicial\n" + json.dumps({"ok": True, "ya": True})
+        with mock.patch.object(vpn.os, "name", "nt"), \
+             mock.patch.object(vpn, "_correr", return_value=(0, salida)):
+            self.assertEqual(vpn._desconectar_proton(), ([], []))
+
+    def test_salida_invalida_es_fallo(self):
+        with mock.patch.object(vpn.os, "name", "nt"), \
+             mock.patch.object(vpn, "_correr", return_value=(1, "sin json")):
+            hechos, fallos = vpn._desconectar_proton()
+        self.assertEqual(hechos, [])
+        self.assertEqual(len(fallos), 1)
+        self.assertIn("Proton VPN", fallos[0])
+
+    def test_fuera_de_windows_no_hace_nada(self):
+        with mock.patch.object(vpn.os, "name", "posix"), \
+             mock.patch.object(vpn, "_correr") as correr:
+            self.assertEqual(vpn._desconectar_proton(), ([], []))
+        correr.assert_not_called()
 
 
-def _correr_sin_procesos(orden, limite=15):
-    if orden[0] == "taskkill":
-        return 1, "no encontrado"
-    return 0, ""
+class NormalizarCual(unittest.TestCase):
+    def test_vacios_y_ambos(self):
+        for valor in (None, "", "ambos", "Ambos", "both", "las dos"):
+            self.assertEqual(vpn.normalizar_cual(valor), "ambos")
+
+    def test_proton(self):
+        for valor in ("proton", "Proton", "proton vpn", "ProtonVPN"):
+            self.assertEqual(vpn.normalizar_cual(valor), "proton")
+
+    def test_cloudflare(self):
+        for valor in ("cloudflare", "Cloudflare", "cloudflare warp", "WARP"):
+            self.assertEqual(vpn.normalizar_cual(valor), "cloudflare")
+
+    def test_desconocida(self):
+        self.assertIsNone(vpn.normalizar_cual("nordvpn"))
 
 
 class Apagar(unittest.TestCase):
-    def test_todo_ya_apagado(self):
-        with mock.patch.object(vpn, "_warp_cli", return_value=None), \
-             mock.patch.object(vpn, "_correr", side_effect=_correr_sin_procesos), \
-             mock.patch.object(vpn, "_estado_servicio", return_value="detenido"), \
-             mock.patch.object(vpn, "_elevar") as elevar:
-            datos = vpn.apagar(servicios=["CloudflareWARP"],
-                               procesos=["ProtonVPN.Client.exe"])
+    def test_ambos_por_defecto(self):
+        with mock.patch.object(vpn, "_desconectar_warp",
+                               return_value=(["WARP desconectado"], [])) as warp, \
+             mock.patch.object(vpn, "_desconectar_proton",
+                               return_value=(["Proton VPN desconectado"], [])) as proton:
+            datos = vpn.apagar()
         self.assertTrue(datos["ok"])
-        self.assertEqual(datos["hechos"], [])
+        self.assertEqual(datos["cual"], "ambos")
+        self.assertEqual(datos["hechos"], ["WARP desconectado", "Proton VPN desconectado"])
         self.assertEqual(datos["fallos"], [])
-        elevar.assert_not_called()
+        warp.assert_called_once_with()
+        proton.assert_called_once_with()
 
-    def test_desconecta_warp_y_cierra_clientes(self):
-        def correr(orden, limite=15):
-            if orden[0] == "taskkill" and orden[2] == "ProtonVPN.Client.exe":
-                return 0, "cerrado"
-            if orden[0] == "taskkill":
-                return 1, "no encontrado"
-            return 0, "Success"
-
-        cli = Path(r"C:\Program Files\Cloudflare\Cloudflare WARP\warp-cli.exe")
-        with mock.patch.object(vpn, "_warp_cli", return_value=cli), \
-             mock.patch.object(vpn, "_correr", side_effect=correr) as ejecutar, \
-             mock.patch.object(vpn, "_estado_servicio", return_value="detenido"), \
-             mock.patch.object(vpn, "_elevar") as elevar:
-            datos = vpn.apagar(servicios=["CloudflareWARP"],
-                               procesos=["ProtonVPN.Client.exe"])
+    def test_solo_proton_no_toca_warp(self):
+        with mock.patch.object(vpn, "_desconectar_warp") as warp, \
+             mock.patch.object(vpn, "_desconectar_proton",
+                               return_value=(["Proton VPN desconectado"], [])) as proton:
+            datos = vpn.apagar("proton")
         self.assertTrue(datos["ok"])
-        self.assertIn("WARP desconectado", datos["hechos"])
-        self.assertTrue(any("ProtonVPN.Client.exe" in h for h in datos["hechos"]))
-        self.assertIn([cli, "disconnect"], [c[0][0] for c in ejecutar.call_args_list])
-        self.assertIn(["taskkill", "/IM", "ProtonVPN.Client.exe", "/T", "/F"],
-                      [c[0][0] for c in ejecutar.call_args_list])
-        elevar.assert_not_called()
+        self.assertEqual(datos["cual"], "proton")
+        self.assertEqual(datos["hechos"], ["Proton VPN desconectado"])
+        warp.assert_not_called()
+        proton.assert_called_once_with()
 
-    def test_baja_servicio_sin_elevar(self):
-        with mock.patch.object(vpn, "_warp_cli", return_value=None), \
-             mock.patch.object(vpn, "_correr", side_effect=_correr_sin_procesos), \
-             mock.patch.object(vpn, "_estado_servicio", return_value="corriendo"), \
-             mock.patch.object(vpn, "_parar_servicio", return_value=True) as parar, \
-             mock.patch.object(vpn, "_elevar") as elevar:
-            datos = vpn.apagar(servicios=["CloudflareWARP"], procesos=[])
+    def test_solo_cloudflare_no_toca_proton(self):
+        with mock.patch.object(vpn, "_desconectar_warp",
+                               return_value=(["WARP desconectado"], [])) as warp, \
+             mock.patch.object(vpn, "_desconectar_proton") as proton:
+            datos = vpn.apagar("cloudflare")
         self.assertTrue(datos["ok"])
-        parar.assert_called_once_with("CloudflareWARP")
-        elevar.assert_not_called()
-        self.assertTrue(any("CloudflareWARP" in h for h in datos["hechos"]))
+        self.assertEqual(datos["cual"], "cloudflare")
+        self.assertEqual(datos["hechos"], ["WARP desconectado"])
+        warp.assert_called_once_with()
+        proton.assert_not_called()
 
-    def test_pide_uac_si_no_puede_bajar_el_servicio(self):
-        estados = {"CloudflareWARP": "corriendo"}
+    def test_ambos_explicito(self):
+        with mock.patch.object(vpn, "_desconectar_warp", return_value=([], [])) as warp, \
+             mock.patch.object(vpn, "_desconectar_proton", return_value=([], [])) as proton:
+            datos = vpn.apagar("ambos")
+        self.assertEqual(datos["cual"], "ambos")
+        warp.assert_called_once_with()
+        proton.assert_called_once_with()
 
-        def elevar(servicios, procesos):
-            estados["CloudflareWARP"] = "detenido"
-            return True
-
-        with mock.patch.object(vpn, "_warp_cli", return_value=None), \
-             mock.patch.object(vpn, "_correr", side_effect=_correr_sin_procesos), \
-             mock.patch.object(vpn, "_estado_servicio",
-                               side_effect=lambda n: estados[n]), \
-             mock.patch.object(vpn, "_parar_servicio", return_value=False), \
-             mock.patch.object(vpn, "_elevar", side_effect=elevar) as pedir:
-            datos = vpn.apagar(servicios=["CloudflareWARP"],
-                               procesos=["ProtonVPN.Client.exe"])
-        self.assertTrue(datos["ok"])
-        pedir.assert_called_once_with(["CloudflareWARP"], ["ProtonVPN.Client.exe"])
-        self.assertTrue(any("CloudflareWARP" in h for h in datos["hechos"]))
-
-    def test_informa_servicio_pendiente(self):
-        with mock.patch.object(vpn, "_warp_cli", return_value=None), \
-             mock.patch.object(vpn, "_correr", side_effect=_correr_sin_procesos), \
-             mock.patch.object(vpn, "_estado_servicio", return_value="corriendo"), \
-             mock.patch.object(vpn, "_parar_servicio", return_value=False), \
-             mock.patch.object(vpn, "_elevar", return_value=False):
-            datos = vpn.apagar(servicios=["ProtonVPN Service"], procesos=[])
+    def test_opcion_invalida_no_desconecta_nada(self):
+        with mock.patch.object(vpn, "_desconectar_warp") as warp, \
+             mock.patch.object(vpn, "_desconectar_proton") as proton:
+            datos = vpn.apagar("nordvpn")
         self.assertFalse(datos["ok"])
-        self.assertTrue(any("ProtonVPN Service" in f for f in datos["fallos"]))
+        self.assertEqual(datos["hechos"], [])
+        self.assertIn("nordvpn", datos["fallos"][0])
+        warp.assert_not_called()
+        proton.assert_not_called()
+
+    def test_fallo_informa_pendiente(self):
+        with mock.patch.object(vpn, "_desconectar_warp", return_value=([], [])), \
+             mock.patch.object(vpn, "_desconectar_proton",
+                               return_value=([], ["no pude desconectar Proton VPN"])):
+            datos = vpn.apagar("ambos")
+        self.assertFalse(datos["ok"])
+        self.assertEqual(datos["fallos"], ["no pude desconectar Proton VPN"])
 
 
 if __name__ == "__main__":

@@ -120,7 +120,7 @@ class Manejador(BaseHTTPRequestHandler):
             return
         if ruta == "/api/vpn-reiniciar":
             try:
-                self._json(control.vpn_y_reiniciar(DATOS))
+                self._json(control.vpn_y_reiniciar(DATOS, cuerpo.get("cual", "ambos")))
             except Exception as fallo:  # noqa: BLE001
                 self._json({"ok": False, "motivo": str(fallo)}, 500)
             return

@@ -204,8 +204,10 @@ mata el backend del panel, no el mundo: el servidor de Java queda vivo.
 La interfaz tiene un solo botón principal que alterna: **Encender** cuando el
 servidor está apagado y **Apagar** cuando está prendido o arrancando. Debajo
 van dos botones secundarios: **Reiniciar servidor** (apaga guardando, levanta de
-nuevo el túnel de playit y vuelve a prender) y **Apagar VPNs y reiniciar**
-(desconecta los VPN de la PC y después hace el mismo reinicio). Si hay jugadores
+nuevo el túnel de playit y vuelve a prender) y **Desactivar VPN**, acompañado de
+un selector con las opciones **Ambos**, **Proton** o **Cloudflare** (desactiva
+solo la VPN elegida, sin cerrar sus apps, y después hace el mismo reinicio para
+reconectar el servidor). Si hay jugadores
 conectados, los dos piden confirmación antes de seguir. Mientras hay un reinicio
 en curso los botones quedan deshabilitados y se muestra el error si algo falla.
 
@@ -220,10 +222,13 @@ en curso los botones quedan deshabilitados y se muestra el error si algo falla.
 
 El arranque usa `dedicado.arrancar(..., entrada=True)`, que deja `stdin=PIPE`
 para escribir `stop\n` y que el mundo se guarde. Si el servidor lo prendió otro
-(consola, bat viejo), se detecta por `Win32_Process` con
-`CommandLine like '*servidor-create*'`; el panel también puede apagarlo
-guardando (ver abajo) o forzar con `POST /api/detener {"forzar": true}`, que
-mata el proceso sin esperar el guardado.
+(consola, bat viejo, `vigilante.py`), se detecta por `Win32_Process` buscando
+todos los `java.exe` cuya `CommandLine` trae `servidor-create` o la combinación
+`user_jvm_args.txt` + `win_args.txt` + `nogui` + `datos\java` (el lanzador del
+vigilante usa rutas relativas y `cwd` en `servidor-create`, por eso la línea de
+comandos no nombra la carpeta). El panel maneja la lista completa de PIDs: puede
+apagarlos guardando (ver abajo) o forzar con `POST /api/detener {"forzar": true}`,
+que mata los procesos sin esperar el guardado.
 
 Antes de prender el servidor, `control.agente()` levanta `playitd.exe` si está
 apagado, con el secreto de `%LOCALAPPDATA%\playit_gg\playit.toml` y el log en
@@ -235,27 +240,37 @@ y cualquier `*_PROXY` heredado: si WARP u otro VPN en modo proxy dejó esas
 variables apuntando a `127.0.0.1:40000` y después se desconecta, los hijos no
 quedan esperando a un proxy muerto.
 
-`control.reiniciar()` corre `_reiniciar_en_hilo()` en un hilo: apaga guardando
-(por `stop` o por parada externa), espera que muera el proceso y que el puerto
-deje de responder, relanza `playitd.exe` (`control.agente(datos, reiniciar=True)`
-mata el agente viejo y abre uno nuevo) y vuelve a prender el dedicado sin
-levantar el túnel dos veces. Si algo falla, guarda el motivo en
-`error_reinicio` y lo muestra el panel; nunca mata un servidor que no se apagó
-a tiempo.
+`control.reiniciar()` escribe antes el marcador
+`datos/watchdog/pausa-panel.txt` con un token propio para que el vigilante no
+toque servidor ni túnel (lo ignora mientras el archivo tenga menos de 300 s) y
+corre `_reiniciar_en_hilo()` en un hilo: apaga guardando (por `stop` o por
+parada externa), espera que muera el proceso y que el puerto deje de responder,
+cierra a la fuerza cualquier `java.exe` del dedicado que haya quedado vivo,
+relanza `playitd.exe` (`control.agente(datos, reiniciar=True)` mata todos los
+agentes viejos, verifica que no quede ninguno y abre uno nuevo con entorno sin
+proxies y flags `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`) y vuelve a prender
+el dedicado sin levantar el túnel dos veces. Al terminar borra el marcador solo
+si el token sigue siendo el suyo. Si algo falla, guarda el motivo en
+`error_reinicio` y lo muestra el panel.
 
-### Apagar VPN y reiniciar
+### Desactivar VPN y reiniciar
 
-`nucleo/vpn.py` (`apagar()`) desconecta WARP (`warp-cli disconnect`), cierra
-clientes de VPN del usuario (`ProtonVPN.Client.exe`, `ProtonVPN.NrptWatchdog.exe`,
-etc. con `taskkill /IM /T /F`) y baja servicios de VPN (`CloudflareWARP`,
-`ProtonVPN Service`, `ProtonVPN WireGuard`, etc.). Primero intenta `sc stop`
-sin permisos; si algún servicio queda pendiente, hace un único pedido de
-administrador (UAC) con un script de PowerShell cifrado en base64 que detiene
-los servicios y procesos restantes. Devuelve `{"ok", "hechos", "fallos"}` con
-lo que hizo y lo que quedó pendiente. `POST /api/vpn-reiniciar` llama a
-`control.vpn_y_reiniciar()`, que ejecuta `vpn.apagar()` y después
-`control.reiniciar()`; el panel muestra el detalle del apagado de VPN en el
-aviso.
+`nucleo/vpn.py` (`apagar(cual)`) solo desconecta la conexión elegida: `proton`,
+`cloudflare` o `ambos` (por defecto `ambos`), sin cerrar aplicaciones de VPN ni
+detener sus servicios. WARP se consulta y desconecta con `warp-cli status` /
+`warp-cli disconnect` cuando la opción incluye Cloudflare (si el CLI no está o
+el demonio no responde, no hay nada que desconectar). Proton VPN se desconecta
+por UI Automation sobre la ventana de `ProtonVPN.Client.exe` cuando la opción
+incluye Proton: un guion de PowerShell `-STA` busca el botón
+`ConnectionCardConnectButton`; si dice `Conectar`/`Connect` ya está
+desconectado, si no lo invoca y espera a que vuelva a `Conectar`. Si la ventana
+no estaba abierta, el guion abre el cliente y la cierra al terminar; nunca mata
+el proceso ni toca `ProtonVPN Service`. Devuelve
+`{"ok", "cual", "hechos", "fallos"}` con lo que hizo y lo que quedó pendiente.
+`POST /api/vpn-reiniciar` acepta `{"cual": "proton"|"cloudflare"|"ambos"}` y
+llama a `control.vpn_y_reiniciar()`, que ejecuta `vpn.apagar(cual)` y después
+`control.reiniciar()` para reconectar servidor y túnel; el panel muestra el
+detalle de la desconexión en el aviso.
 
 ### Apagar un servidor prendido fuera del panel
 
@@ -304,7 +319,7 @@ chunks.
 | POST | `/api/iniciar` | levanta playit y el dedicado; no espera el `Done` |
 | POST | `/api/detener` | `stop` por stdin o guardado externo; con `forzar` mata un proceso externo |
 | POST | `/api/reiniciar` | reinicia en segundo plano: apaga guardando, renueva túnel y prende |
-| POST | `/api/vpn-reiniciar` | apaga los VPN de la PC y después reinicia servidor y túnel |
+| POST | `/api/vpn-reiniciar` | desactiva la VPN elegida (`cual`: `proton`, `cloudflare` o `ambos`) y después reinicia servidor y túnel |
 | POST | `/api/agente` | levanta solo el agente de playit |
 
 ## Decisiones

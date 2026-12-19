@@ -2,6 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const FASE = { apagado: "APAGADO", arrancando: "ARRANCANDO", arriba: "ARRIBA", deteniendo: "DETENIENDO" };
+const VPN_NOMBRE = { proton: "Proton VPN", cloudflare: "Cloudflare WARP", ambos: "las VPNs" };
 const TITULO = {
   apagado: "El mundo está dormido",
   arrancando: "Abriendo el mundo",
@@ -40,6 +41,15 @@ function decir(texto, mal = false) {
   caja.dataset.mal = mal ? "si" : "no";
   if (relojAviso) clearTimeout(relojAviso);
   if (texto) relojAviso = setTimeout(() => { caja.textContent = ""; }, 8000);
+}
+
+function nombreVpn(cual) {
+  return VPN_NOMBRE[cual] || "las VPNs";
+}
+
+function avisoSinVpn(cual) {
+  if (!cual || cual === "ambos") return "no había VPN conectados";
+  return `no había ${nombreVpn(cual)} conectado`;
 }
 
 function hora(segundos) {
@@ -134,6 +144,7 @@ function pintar(f) {
   }
   $("reiniciar").disabled = ocupado || !f.puede.reiniciar;
   $("vpn").disabled = ocupado || !f.puede.vpn;
+  $("vpn-cual").disabled = ocupado || !f.puede.vpn;
   $("forzar").classList.toggle("oculto", !f.puede.forzar || ocupado || reiniciando);
 
   if (f.error_reinicio && f.error_reinicio !== ultimoErrorReinicio) {
@@ -180,7 +191,7 @@ async function accion(ruta, cuerpo, mensaje) {
         texto += " · quedó pendiente: " + v.fallos.join(", ");
         mal = true;
       } else if (!v.hechos || !v.hechos.length) {
-        texto += " · no había VPN prendidos";
+        texto += " · " + avisoSinVpn(v.cual);
       }
     }
     decir(texto + tunel, mal);
@@ -219,9 +230,11 @@ function reiniciar() {
   accion("/api/reiniciar", {}, "Reiniciando: guarda el mundo, levanta el túnel y vuelve a prender…");
 }
 
-function apagarVpnYReiniciar() {
-  if (ocupado || !confirmarSiJuegan("Apagar los VPN y reiniciar el servidor")) return;
-  accion("/api/vpn-reiniciar", {}, "Apagando VPNs y reiniciando el servidor…");
+function desactivarVpnYReiniciar() {
+  const cual = $("vpn-cual").value;
+  const nombre = nombreVpn(cual);
+  if (ocupado || !confirmarSiJuegan(`Desactivar ${nombre} y reiniciar el servidor`)) return;
+  accion("/api/vpn-reiniciar", { cual }, `Desactivando ${nombre} y reiniciando el servidor…`);
 }
 
 function forzar() {
@@ -253,7 +266,7 @@ async function copiar() {
 
 $("servidor").addEventListener("click", alternarServidor);
 $("reiniciar").addEventListener("click", reiniciar);
-$("vpn").addEventListener("click", apagarVpnYReiniciar);
+$("vpn").addEventListener("click", desactivarVpnYReiniciar);
 $("forzar").addEventListener("click", forzar);
 $("agente-boton").addEventListener("click", prenderAgente);
 $("copiar").addEventListener("click", copiar);
