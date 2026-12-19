@@ -119,6 +119,12 @@ class Manejador(BaseHTTPRequestHandler):
             except Exception as fallo:  # noqa: BLE001
                 self._json({"ok": False, "motivo": str(fallo)}, 500)
             return
+        if ruta == "/api/jugar":
+            try:
+                self._json(control.jugar(DATOS))
+            except Exception as fallo:  # noqa: BLE001
+                self._json({"ok": False, "motivo": str(fallo)}, 500)
+            return
         if ruta == "/api/detener":
             try:
                 self._json(control.detener(DATOS, forzar=bool(cuerpo.get("forzar"))))

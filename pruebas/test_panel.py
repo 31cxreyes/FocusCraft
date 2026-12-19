@@ -364,6 +364,44 @@ class Acciones(unittest.TestCase):
             control._reinicio_error = ""
         control._externo_cache.update(cuando=0.0, valor=None)
         control._agente_cache.update(cuando=0.0, valor=False)
+        control._juegos.vivos.clear()
+
+    def test_jugar_abre_directo_al_servidor_local(self):
+        ficha = {"version": "1.20.1-forge-47.4.28", "ram": 6144, "ancho": 1280,
+                 "alto": 720, "shaders": False, "graficos": ""}
+        inst = mock.MagicMock()
+        inst.obtener.return_value = ficha
+        inst.ajustes = {"jugador": "31cxreyes", "cuenta": "offline"}
+        inst.juego.return_value = Path("juego")
+        version = mock.MagicMock()
+        falso = mock.MagicMock(pid=4321)
+        falso.poll.return_value = None
+        version.lanzar.return_value = falso
+        with mock.patch.object(control.instancias, "Instancias", return_value=inst), \
+             mock.patch.object(control.java, "elegir", return_value={"ruta": "java"}), \
+             mock.patch.object(control.mojang.Version, "preparar", return_value=version), \
+             mock.patch.object(control.shaders, "sincronizar"), \
+             mock.patch.object(control.servidores, "preparar_lanzamiento",
+                               return_value="localhost") as preparar:
+            datos = control.jugar(Path("datos"))
+        self.assertTrue(datos["ok"])
+        self.assertEqual(datos["accion"], "jugando")
+        self.assertEqual(datos["servidor"], "localhost")
+        self.assertEqual(datos["pid"], 4321)
+        preparar.assert_called_once_with(Path("juego"), "localhost")
+        self.assertEqual(version.lanzar.call_args.kwargs["servidor"], "localhost")
+        self.assertIsNone(version.lanzar.call_args.kwargs["sesion"])
+        self.assertEqual(version.lanzar.call_args.args[0], "31cxreyes")
+
+    def test_jugar_no_duplica_si_ya_corre(self):
+        falso = mock.MagicMock(pid=99)
+        falso.poll.return_value = None
+        control._juegos.guardar("create", falso)
+        with mock.patch.object(control.instancias, "Instancias") as clase:
+            datos = control.jugar(Path("datos"))
+        self.assertFalse(datos["ok"])
+        self.assertIn("corriendo", datos["motivo"])
+        clase.assert_not_called()
 
     def test_iniciar_usa_entrada(self):
         falso = mock.MagicMock(pid=4321)
@@ -737,16 +775,22 @@ class PanelBackend(unittest.TestCase):
         self.addCleanup(self.servidor.shutdown)
 
     def _post_vpn_crudo(self, texto):
+        return self._post_crudo("/api/vpn-reiniciar", texto)
+
+    def _post_crudo(self, ruta, texto):
         conexion = http.client.HTTPConnection(
             "127.0.0.1", self.servidor.server_address[1], timeout=5)
         try:
-            conexion.request("POST", "/api/vpn-reiniciar",
+            conexion.request("POST", ruta,
                              body=texto,
                              headers={"Content-Type": "application/json"})
             respuesta = conexion.getresponse()
             return respuesta.status, json.loads(respuesta.read())
         finally:
             conexion.close()
+
+    def _post_json(self, ruta, cuerpo):
+        return self._post_crudo(ruta, json.dumps(cuerpo))
 
     def _post_vpn(self, cuerpo):
         return self._post_vpn_crudo(json.dumps(cuerpo))
@@ -790,6 +834,23 @@ class PanelBackend(unittest.TestCase):
         self.assertEqual(datos["accion"], "")
         self.assertIn("nordvpn", datos["motivo"])
         reiniciar.assert_not_called()
+
+    def test_jugar_llama_a_control(self):
+        with mock.patch.object(panel.control, "jugar",
+                               return_value={"ok": True, "accion": "jugando",
+                                             "instancia": "create", "pid": 123}) as jugar:
+            codigo, datos = self._post_json("/api/jugar", {})
+        self.assertEqual(codigo, 200)
+        self.assertTrue(datos["ok"])
+        self.assertEqual(datos["accion"], "jugando")
+        jugar.assert_called_once_with(panel.DATOS)
+
+    def test_jugar_json_malformado_no_lanza(self):
+        with mock.patch.object(panel.control, "jugar") as jugar:
+            codigo, datos = self._post_crudo("/api/jugar", "{no es json")
+        self.assertEqual(codigo, 400)
+        self.assertFalse(datos["ok"])
+        jugar.assert_not_called()
 
 
 class ParadaExterna(unittest.TestCase):

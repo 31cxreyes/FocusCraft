@@ -145,6 +145,11 @@ function pintar(f) {
   $("reiniciar").disabled = ocupado || !f.puede.reiniciar;
   $("vpn").disabled = ocupado || !f.puede.vpn;
   $("vpn-cual").disabled = ocupado || !f.puede.vpn;
+  const jugar = $("jugar-directo");
+  jugar.disabled = ocupado || f.fase !== "arriba";
+  jugar.title = f.fase === "arriba"
+    ? "Abre Minecraft directo a localhost, al servidor de este panel."
+    : "Prendé el servidor para jugar directo.";
   $("forzar").classList.toggle("oculto", !f.puede.forzar || ocupado || reiniciando);
 
   if (f.error_reinicio && f.error_reinicio !== ultimoErrorReinicio) {
@@ -244,6 +249,14 @@ function forzar() {
   accion("/api/detener", { forzar: true }, "Proceso terminado a la fuerza.");
 }
 
+function jugarDirecto() {
+  if (ocupado || !foto || foto.fase !== "arriba") {
+    decir("Prendé el servidor para jugar directo.", true);
+    return;
+  }
+  accion("/api/jugar", {}, "Abriendo Minecraft directo al servidor.");
+}
+
 function prenderAgente() {
   accion("/api/agente", {}, "Levantando el túnel de playit…");
 }
@@ -265,6 +278,7 @@ async function copiar() {
 }
 
 $("servidor").addEventListener("click", alternarServidor);
+$("jugar-directo").addEventListener("click", jugarDirecto);
 $("reiniciar").addEventListener("click", reiniciar);
 $("vpn").addEventListener("click", desactivarVpnYReiniciar);
 $("forzar").addEventListener("click", forzar);

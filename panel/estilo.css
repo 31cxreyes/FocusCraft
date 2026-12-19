@@ -129,6 +129,8 @@ body[data-fase="deteniendo"] .fase { color: var(--ambar); }
 }
 .boton.secundario { height: 40px; font-size: 8.5px; letter-spacing: 0.11em; }
 .boton.secundario:hover:not(:disabled) { background: rgba(10,10,10,0.06); }
+.boton.jugar-directo { width: 100%; border-color: var(--sangre); color: var(--sangre); }
+.boton.jugar-directo:hover:not(:disabled) { background: rgba(194, 24, 27, 0.08); }
 .vpn-accion {
   display: grid; grid-template-columns: 88px 1fr; gap: 6px; min-width: 0;
 }

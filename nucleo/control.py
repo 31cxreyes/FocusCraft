@@ -21,7 +21,8 @@ import threading
 import time
 from pathlib import Path
 
-from . import dedicado, entorno, estado as latidos, registro, salud, vpn
+from . import (catalogo, cuenta, dedicado, entorno, estado as latidos, gpu,
+               instancias, java, mojang, registro, salud, servidores, shaders, vpn)
 
 DIRECCION = "localhost:25565"
 INSTANCIA = "create"
@@ -42,6 +43,7 @@ _reiniciando_desde: float | None = None
 _reinicio_error = ""
 _externo_cache: dict = {"cuando": 0.0, "valor": None}
 _agente_cache: dict = {"cuando": 0.0, "valor": False}
+_juegos = latidos.Procesos()
 
 
 # --------------------------------------------------------------------------
@@ -677,3 +679,74 @@ def vpn_y_reiniciar(datos: Path, cual: str = "ambos") -> dict:
             partes.append("quedó pendiente: " + ", ".join(reporte["fallos"]))
         respuesta["motivo"] = " · ".join(partes)
     return respuesta
+
+
+def _al_cerrar_juego(proceso: subprocess.Popen, juego: Path) -> None:
+    try:
+        proceso.wait()
+    except OSError:
+        return
+    try:
+        servidores.cerrar_sesion(juego)
+    except OSError:
+        pass
+
+
+def jugar(datos: Path, ident: str = INSTANCIA, servidor: str = "localhost") -> dict:
+    """Abre la instancia directa al servidor local, sin pasar por el menú."""
+    if _juegos.estado(ident).get("corriendo"):
+        return {"ok": False, "motivo": "ya está corriendo"}
+    datos = Path(datos)
+    inst = instancias.Instancias(datos)
+    try:
+        ficha = inst.obtener(ident)
+    except KeyError:
+        return {"ok": False, "motivo": f"no existe la instancia {ident}"}
+    version_pedida = str(ficha["version"])
+    mayor = catalogo.java_para(version_pedida)
+    if java.elegir(datos, mayor) is None:
+        return {"ok": False, "motivo": f"falta Java {mayor}"}
+
+    try:
+        version = mojang.Version.preparar(datos, version_pedida)
+        if not (version.carpeta / f"{version_pedida}.jar").exists():
+            version.instalar()
+        juego = inst.juego(ident)
+        try:
+            shaders.sincronizar(juego, bool(ficha.get("shaders")))
+        except shaders.FalloShaders:
+            pass
+        elegida = str(ficha.get("graficos") or "")
+        if elegida:
+            try:
+                gpu.aplicar(version.ruta_java(), elegida)
+            except gpu.FalloGpu:
+                pass
+        sesion = None
+        if inst.ajustes.get("cuenta") == "microsoft":
+            cuenta_mc = cuenta.Cuenta(datos)
+            sesion = cuenta_mc.sesion()
+            if sesion is None:
+                return {"ok": False,
+                        "motivo": cuenta_mc.motivo or "vuelve a entrar con Microsoft"}
+        try:
+            servidor = servidores.preparar_lanzamiento(juego, servidor)
+        except OSError:
+            pass
+        proceso = version.lanzar(
+            inst.ajustes.get("jugador", "Jugador"),
+            juego,
+            int(ficha["ram"]),
+            int(ficha.get("ancho", 1280)),
+            int(ficha.get("alto", 720)),
+            servidor=servidor,
+            sesion=sesion,
+        )
+    except (OSError, RuntimeError, ValueError, KeyError) as fallo:
+        return {"ok": False, "motivo": str(fallo) or type(fallo).__name__}
+
+    _juegos.guardar(ident, proceso)
+    threading.Thread(target=_al_cerrar_juego, args=(proceso, juego),
+                     daemon=True, name="cierre-juego").start()
+    return {"ok": True, "accion": "jugando", "instancia": ident,
+            "pid": proceso.pid, "servidor": servidor}
