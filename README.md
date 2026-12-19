@@ -9,6 +9,14 @@ quiera y juegue sin pelearse con carpetas.
 
 ---
 
+## Descargar
+
+- **Launcher para Windows x64**: [FocusCraft-Launcher-Windows-x64.zip](https://github.com/31cxreyes/FocusCraft/releases/download/v0.1.0/FocusCraft-Launcher-Windows-x64.zip) (2.91 MB). Descomprimir en una carpeta fija y doble clic en **`FocusCraft.exe`** (o en `INICIAR.bat`). El ejecutable ya viene compilado en la raíz del zip.
+- **Python 3.15.3 para Windows x64** (requisito): [python-3.15.3-amd64.exe](https://www.python.org/ftp/python/3.15.3/python-3.15.3-amd64.exe). En el instalador marcar **Add python.exe to PATH** y pulsar **Install Now**. Comprobar con `python --version` en `cmd`.
+- Código fuente: [github.com/31cxreyes/FocusCraft](https://github.com/31cxreyes/FocusCraft).
+
+---
+
 ## Qué hace
 
 - **Cualquier versión publicada**: lee el manifiesto oficial de Mojang y deja
@@ -55,10 +63,13 @@ Probado en este equipo: 26.3 (Java 25), 1.20.6 (Java 21) y 1.8.9 (Java 8).
 
 ## Cómo se abre
 
-Doble clic en `escritorio\iniciar-pc.bat` (o en
-`escritorio\target\release\focuscraft-escritorio.exe`). La ventana Tauri abre
-el launcher y arranca su backend Python en un puerto libre de loopback; al
+En el zip publicado, doble clic en `FocusCraft.exe` (raíz de la carpeta
+descomprimida) o en `INICIAR.bat`, que hace lo mismo. La ventana Tauri abre el
+launcher y arranca su backend Python en un puerto libre de loopback; al
 cerrarla se apaga ese backend.
+
+En el repo de desarrollo, doble clic en `escritorio\iniciar-pc.bat` (o en
+`escritorio\target\release\focuscraft-escritorio.exe`).
 
 El panel del servidor se abre con `escritorio\panel-pc.bat`.
 
@@ -90,7 +101,7 @@ PC en loopback sigue entrando sin clave. Detalles de compilación del APK en
 ## Requisitos
 
 - Windows 10 u 11 (x86_64)
-- Python 3.12 o superior
+- [Python 3.15.3 para Windows x64](https://www.python.org/ftp/python/3.15.3/python-3.15.3-amd64.exe) (cualquier 3.12 o superior sirve), instalado con **Add python.exe to PATH** marcado
 - Microsoft Edge con WebView2 (viene con Windows 11)
 - Rust y Visual Studio Build Tools solo para recompilar `escritorio/`
 - Una copia legítima del juego para jugar en servidores oficiales
