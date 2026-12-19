@@ -22,12 +22,12 @@ class SinProxy(unittest.TestCase):
             "PROXY": "http://127.0.0.1:40000",
             "FTPS_PROXY": "http://127.0.0.1:40000",
             "PATH": "C:\\Windows",
-            "LOCALAPPDATA": "C:\\Users\\x\\AppData\\Local",
+            "LOCALAPPDATA": "C:\\Users\\usuario\\AppData\\Local",
         }
         limpio = entorno.sin_proxy(base)
         self.assertEqual(limpio, {
             "PATH": "C:\\Windows",
-            "LOCALAPPDATA": "C:\\Users\\x\\AppData\\Local",
+            "LOCALAPPDATA": "C:\\Users\\usuario\\AppData\\Local",
         })
 
     def test_no_modifica_el_original(self):

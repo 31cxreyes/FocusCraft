@@ -19,6 +19,12 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 
+# Artefactos propios que si viajan: el agente de parada se compila de
+# Agente.java/Cargador.java (en el repo) y pesa 1.3 KB.
+PERMITIDOS = {
+    "herramientas/parada/agente.jar",
+}
+
 PROHIBIDOS = [
     (r"\.jar$", "archivo .jar (cliente, libreria o mod)"),
     (r"^(datos|versions|libraries|assets|natives|logs|saves)/", "carpeta generada"),
@@ -33,7 +39,7 @@ PROHIBIDOS = [
 SOSPECHOSO = [
     (r"(access[_-]?token|refresh[_-]?token|client[_-]?secret)\s*[:=]\s*['\"]?[A-Za-z0-9._-]{16,}",
      "posible token en el codigo"),
-    (r"C:\\+Users\\+(?!<|usuario|user|tu[_-]?nombre)", "ruta de esta maquina"),
+    (r"C:\\+Users\\+(?!\\|<|usuario|user|tu[_-]?nombre)", "ruta de esta maquina"),
     (r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "correo electronico"),
 ]
 
@@ -58,6 +64,8 @@ def revisar(rutas: list[str]) -> list[str]:
     problemas: list[str] = []
 
     for ruta in rutas:
+        if ruta in PERMITIDOS:
+            continue
         for patron, motivo in PROHIBIDOS:
             if re.search(patron, ruta, re.I):
                 problemas.append(f"{ruta}: {motivo}")

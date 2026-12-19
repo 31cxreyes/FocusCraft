@@ -99,9 +99,9 @@ Requiere JDK 17, Android SDK (platform 36, build-tools 36.0.0), NDK
 27.3.13750724, Rust con los targets Android y Node para el CLI de Tauri.
 
 ```bat
-set JAVA_HOME=C:\Users\31cxreyes\AppData\Local\Android\jdk-17
-set ANDROID_HOME=C:\Users\31cxreyes\AppData\Local\Android\Sdk
-set NDK_HOME=C:\Users\31cxreyes\AppData\Local\Android\Sdk\ndk\27.3.13750724
+set JAVA_HOME=%LOCALAPPDATA%\Android\jdk-17
+set ANDROID_HOME=%LOCALAPPDATA%\Android\Sdk
+set NDK_HOME=%LOCALAPPDATA%\Android\Sdk\ndk\27.3.13750724
 cd escritorio
 npx tauri android build --debug --apk --target aarch64
 ```
