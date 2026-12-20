@@ -19,7 +19,7 @@ Resumen rapido:
 | Jugadores | 8 |
 | Cuentas | offline (`online-mode=false`) |
 | Memoria | 5 GB (`-Xms2G -Xmx5G`) |
-| Mods | 116 servidor / 136 cliente |
+| Mods | 117 servidor / 137 cliente |
 | Tunel | playit.gg `cried-opening.tun.ply.gg` |
 | Datos | `..\Launcher Servidor\servidor-create` (junction en `datos\servidor-create`) |
 | Watchdog | tarea `FocusCraft-Vigilante`, cada minuto |
