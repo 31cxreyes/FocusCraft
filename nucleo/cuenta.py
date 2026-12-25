@@ -55,13 +55,12 @@ def _leer_id_archivo(archivo: Path) -> str:
 def _cliente(datos: Path) -> str:
     """Id de aplicacion de Azure (publico, sin secreto).
 
-    Orden: VESPERA_MS_CLIENT_ID, FOCUSCRAFT_MS_CLIENT_ID, cliente_ms.txt
+    Orden: VESPERA_MS_CLIENT_ID, cliente_ms.txt
     en datos / instalacion / programa, constante del modulo.
     """
-    for clave in ("VESPERA_MS_CLIENT_ID", "FOCUSCRAFT_MS_CLIENT_ID"):
-        valor = (os.environ.get(clave) or "").strip()
-        if valor:
-            return valor
+    valor = (os.environ.get("VESPERA_MS_CLIENT_ID") or "").strip()
+    if valor:
+        return valor
     from nucleo.rutas import candidatos_cliente_ms
     vistos: set[Path] = set()
     for archivo in candidatos_cliente_ms(datos):

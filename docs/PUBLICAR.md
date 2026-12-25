@@ -118,8 +118,7 @@ modifica.
 
 Cualquiera de estas vias, en este orden:
 
-1. Variable de entorno `VESPERA_MS_CLIENT_ID` (tambien vale
-   `FOCUSCRAFT_MS_CLIENT_ID`).
+1. Variable de entorno `VESPERA_MS_CLIENT_ID`.
 2. `%APPDATA%\Vespera\cliente_ms.txt`
 3. `cliente_ms.txt` junto a `Vespera.exe`
 4. `cliente_ms.txt` en la raiz del repo, en desarrollo

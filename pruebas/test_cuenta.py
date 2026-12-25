@@ -45,7 +45,6 @@ class PruebaCuenta(unittest.TestCase):
         self.datos = Path(self.temporal.name)
         self._env = mock.patch.dict("os.environ", {
             "VESPERA_MS_CLIENT_ID": "",
-            "FOCUSCRAFT_MS_CLIENT_ID": "",
         })
         self._env.start()
 

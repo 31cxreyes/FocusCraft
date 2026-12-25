@@ -22,7 +22,7 @@ class CarpetaDatos(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "APPDATA es de Windows")
     def test_windows_usa_appdata(self):
-        with mock.patch.dict(os.environ, {"VESPERA_DATOS": "", "FOCUSCRAFT_DATOS": "",
+        with mock.patch.dict(os.environ, {"VESPERA_DATOS": "",
                                           "APPDATA": r"C:\Users\usuario\AppData\Roaming"},
                              clear=False):
             self.assertEqual(
@@ -32,7 +32,7 @@ class CarpetaDatos(unittest.TestCase):
 
     @unittest.skipUnless(os.name != "nt", "XDG es de Unix")
     def test_linux_usa_xdg(self):
-        with mock.patch.dict(os.environ, {"VESPERA_DATOS": "", "FOCUSCRAFT_DATOS": "",
+        with mock.patch.dict(os.environ, {"VESPERA_DATOS": "",
                                           "XDG_DATA_HOME": "/tmp/xdg-vespera"},
                              clear=False):
             self.assertEqual(
@@ -79,7 +79,7 @@ class Migracion(unittest.TestCase):
 
     def test_preparar_migra_si_no_hay_override(self):
         programa = self.raiz / "programa"
-        with mock.patch.dict(os.environ, {"VESPERA_DATOS": "", "FOCUSCRAFT_DATOS": ""}, clear=False):
+        with mock.patch.dict(os.environ, {"VESPERA_DATOS": ""}, clear=False):
             with mock.patch.object(rutas, "carpeta_datos_usuario", return_value=self.nuevo):
                 destino = rutas.preparar_datos(programa)
         self.assertEqual(destino, self.nuevo)

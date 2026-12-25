@@ -16,7 +16,6 @@ import sys
 from pathlib import Path
 
 NOMBRE = "Vespera"
-NOMBRE_VIEJO = "FocusCraft"
 MARCA_MIGRACION = "migrado-desde.txt"
 _IGNORAR_MIGRACION = shutil.ignore_patterns("*.part", "*.tmp", MARCA_MIGRACION)
 
@@ -39,10 +38,9 @@ def carpeta_instalacion() -> Path:
 
 
 def _override_datos() -> Path | None:
-    for clave in ("VESPERA_DATOS", "FOCUSCRAFT_DATOS"):
-        valor = (os.environ.get(clave) or "").strip()
-        if valor:
-            return Path(valor)
+    valor = (os.environ.get("VESPERA_DATOS") or "").strip()
+    if valor:
+        return Path(valor)
     return None
 
 
@@ -82,7 +80,7 @@ def _parece_datos(carpeta: Path) -> bool:
 
 
 def origenes_datos_viejos(raiz: Path | None = None) -> list[Path]:
-    """Carpetas junto al programa (o de FocusCraft) que pueden tener datos viejos."""
+    """Carpetas junto al programa que pueden tener datos viejos."""
     raiz = Path(raiz) if raiz is not None else raiz_programa()
     vistos: list[Path] = []
 
@@ -96,11 +94,6 @@ def origenes_datos_viejos(raiz: Path | None = None) -> list[Path]:
 
     _agregar(raiz / "datos")
     _agregar(carpeta_instalacion() / "datos")
-    if os.name == "nt":
-        roaming = (os.environ.get("APPDATA") or "").strip()
-        if roaming:
-            _agregar(Path(roaming) / NOMBRE_VIEJO)
-            _agregar(Path(roaming) / NOMBRE_VIEJO / "datos")
     return vistos
 
 

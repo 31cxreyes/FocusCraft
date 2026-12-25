@@ -199,9 +199,9 @@ mod escritorio {
 
     fn nombres_backend() -> &'static [&'static str] {
         if cfg!(windows) {
-            &["vespera-backend.exe", "focuscraft-backend.exe"]
+            &["vespera-backend.exe"]
         } else {
-            &["vespera-backend", "focuscraft-backend"]
+            &["vespera-backend"]
         }
     }
 
