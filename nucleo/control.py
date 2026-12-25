@@ -197,7 +197,11 @@ def _parar_externo(datos: Path, pid: int) -> dict:
     proceso terminó de apagarse.
     """
     datos = Path(datos)
-    raiz = Path(__file__).resolve().parent.parent
+    if getattr(sys, "frozen", False):
+        from .rutas import raiz_programa
+        raiz = raiz_programa()
+    else:
+        raiz = Path(__file__).resolve().parent.parent
     guion = raiz / "herramientas" / "parar-suave.py"
     salida = datos / "cache" / "parada.txt"
     antes_online = bool(latidos.latido(DIRECCION, limite=1.2).get("online"))
@@ -208,8 +212,12 @@ def _parar_externo(datos: Path, pid: int) -> dict:
         except OSError:
             pass
         try:
+            if getattr(sys, "frozen", False):
+                orden_parada = [sys.executable, "--ayudante", "parar-suave", str(pid), str(salida)]
+            else:
+                orden_parada = [_python_consola(), str(guion), str(pid), str(salida)]
             resultado = subprocess.run(
-                [_python_consola(), str(guion), str(pid), str(salida)],
+                orden_parada,
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
                 timeout=15, creationflags=entorno.creacion_sin_ventana(),
             )

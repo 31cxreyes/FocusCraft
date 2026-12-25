@@ -10,8 +10,9 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
 from nucleo import dedicado  # noqa: E402
+from nucleo.rutas import preparar_datos  # noqa: E402
 
-DATOS = RAIZ / "datos"
+DATOS = preparar_datos(RAIZ)
 
 
 def _decir(*partes):

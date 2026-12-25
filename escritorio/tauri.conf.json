@@ -3,6 +3,7 @@
   "productName": "Vespera",
   "version": "0.1.0",
   "identifier": "cl.vespera.launcher",
+  "mainBinaryName": "Vespera",
   "build": {
     "frontendDist": "../ui"
   },
@@ -14,10 +15,25 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
+    "targets": ["nsis"],
     "icon": [
       "icons/icon.png",
       "icons/icon.ico"
-    ]
+    ],
+    "publisher": "Vespera",
+    "copyright": "Vespera",
+    "shortDescription": "Launcher de escritorio para Minecraft: Java Edition",
+    "longDescription": "Vespera instala y abre instancias de Minecraft: Java Edition. No es un producto oficial de Minecraft.",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Spanish", "English"],
+        "displayLanguageSelector": false
+      }
+    }
   }
 }

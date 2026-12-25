@@ -22,6 +22,9 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent.parent
 PLANTILLAS = Path(__file__).resolve().parent
+sys.path.insert(0, str(RAIZ))
+
+from nucleo.rutas import preparar_datos  # noqa: E402
 
 
 def _copiar(origen: Path, destino: Path, que: str) -> None:
@@ -62,9 +65,10 @@ def _zip(carpeta: Path, destino: Path) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Arma el servidor portable")
-    ap.add_argument("--datos", default=str(RAIZ / "datos"))
+    datos_defecto = preparar_datos(RAIZ)
+    ap.add_argument("--datos", default=str(datos_defecto))
     ap.add_argument("--destino",
-                    default=str(RAIZ / "datos" / "compartir" /
+                    default=str(datos_defecto / "compartir" /
                                 "Servidor-Portable"))
     ap.add_argument("--zip", default=None,
                     help="default: al lado de --destino, mismo nombre")

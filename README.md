@@ -11,8 +11,9 @@ quiera y juegue sin pelearse con carpetas.
 
 ## Descargar
 
-- **Launcher para Windows x64**: el instalador público está en preparación; por ahora se compila desde el código (ver [Cómo se abre](#cómo-se-abre)).
-- **Python 3.15.3 para Windows x64** (requisito): [python-3.15.3-amd64.exe](https://www.python.org/ftp/python/3.15.3/python-3.15.3-amd64.exe). En el instalador marcar **Add python.exe to PATH** y pulsar **Install Now**. Comprobar con `python --version` en `cmd`.
+- **Instalador para Windows x64**: se arma en una PC Windows con
+  `herramientas\construir-instalador.bat` (ver [docs/PUBLICAR.md](docs/PUBLICAR.md)).
+  El jugador ejecuta el setup, abre **Vespera** y no instala Python.
 - Código fuente: [github.com/31cxreyes/Vespera](https://github.com/31cxreyes/Vespera).
 
 ---
@@ -79,13 +80,14 @@ Probado en este equipo: 26.3 (Java 25), 1.20.6 (Java 21) y 1.8.9 (Java 8).
 
 ## Cómo se abre
 
-En el zip publicado, doble clic en `Vespera.exe` (raíz de la carpeta
-descomprimida) o en `INICIAR.bat`, que hace lo mismo. La ventana Tauri abre el
-launcher y arranca su backend Python en un puerto libre de loopback; al
-cerrarla se apaga ese backend.
+Tras el instalador, abrí **Vespera** desde el menú Inicio. La ventana Tauri
+arranca `vespera-backend.exe` en un puerto libre de loopback; al cerrarla
+se apaga ese backend. El jugador no necesita Python.
 
 En el repo de desarrollo, doble clic en `escritorio\iniciar-pc.bat` (o en
 `escritorio\target\release\vespera-escritorio.exe`, nombre interno del crate).
+Ahi la ventana puede usar Python y `servidor.py` si todavia no empaquetaste
+el backend.
 
 El panel del servidor se abre con `escritorio\panel-pc.bat`.
 
@@ -110,17 +112,23 @@ de `ui/` contra el backend de la PC; no ejecuta Minecraft en el teléfono.
    clave que muestra la consola, y pulsar **Conectar**.
 3. La app guarda la cookie de sesión y muestra el launcher completo.
 
-La clave queda en `datos\token-telefono.txt` (no se versiona). El launcher de
-PC en loopback sigue entrando sin clave. Detalles de compilación del APK en
-`escritorio\LEEME.md`.
+La clave queda en `%APPDATA%\Vespera\token-telefono.txt` (no se versiona).
+El launcher de PC en loopback sigue entrando sin clave. Detalles de
+compilación del APK en `escritorio\LEEME.md`.
 
 ## Requisitos
 
+Para jugar, con el instalador:
+
 - Windows 10 u 11 (x86_64)
-- [Python 3.15.3 para Windows x64](https://www.python.org/ftp/python/3.15.3/python-3.15.3-amd64.exe) (cualquier 3.12 o superior sirve), instalado con **Add python.exe to PATH** marcado
-- Microsoft Edge con WebView2 (viene con Windows 11)
-- Rust y Visual Studio Build Tools solo para recompilar `escritorio/`
+- Microsoft Edge con WebView2 (viene con Windows 11; el instalador puede
+  bajar el bootstrapper si falta)
 - Una copia legítima del juego para jugar en servidores oficiales
+
+Para desarrollar o armar el instalador:
+
+- Python 3.12 o superior
+- Rust, Visual Studio Build Tools y Node.js
 
 ## Uso
 
@@ -192,7 +200,7 @@ panel/               HTML, CSS y JS del panel del servidor
 docs/                estilo, arquitectura, legal y hoja de ruta
 pruebas/             pruebas del motor, instancias y protocolo
 herramientas/        revisión previa a publicar, servidor de prueba (jugar-servidor.py)
-datos/               descargas, Java, instancias y partidas (no se versiona)
+%APPDATA%\Vespera     descargas, Java, instancias y partidas (no se versiona)
 ```
 
 ## Pruebas
@@ -231,6 +239,7 @@ MIT. Ver [LICENSE](LICENSE).
   publicación.
 - [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) — capas y flujo de arranque.
 - [docs/HOJA-DE-RUTA.md](docs/HOJA-DE-RUTA.md) — qué está hecho y qué sigue.
+- [docs/PUBLICAR.md](docs/PUBLICAR.md) — instalador, backend empaquetado e id de Microsoft.
 
 El código es propio. Minecraft es una marca de Mojang Studios / Microsoft.
 Este proyecto no está afiliado a ellos.

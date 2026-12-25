@@ -57,7 +57,7 @@ consola el enlace para el teléfono:
 http://192.168.0.128:8765/?token=...
 ```
 
-La clave se guarda en `datos\token-telefono.txt` (no se versiona). El backend
+La clave se guarda en `%APPDATA%\Vespera\token-telefono.txt` (no se versiona). El backend
 en loopback (`iniciar-pc.bat` / `panel-pc.bat`) sigue sin pedir clave.
 Si el teléfono no llega por Wi-Fi, revisar que el firewall de Windows permita
 Python en redes privadas; como alternativa para pruebas está
@@ -119,9 +119,10 @@ npx tauri android build --debug --apk --target aarch64
 a páginas de 16 KB; sin eso Android 17 muestra el aviso "Esta app no es
 compatible con 16 KB" al abrir el APK debug.
 
-## Pendiente para empaquetar
+## Empaquetar e instalar
 
-- `bundle.active` está en `false` para compilar rápido.
-- Para instalador MSI/NSIS: activar bundle, agregar iconos y definir recursos.
-- Para distribuir a otra PC: empaquetar `servidor.py`/`panel.py`/`nucleo/` con
-  PyInstaller como `vespera-backend.exe` al lado del .exe de Tauri.
+- `bundle.active` está en `true` y el objetivo es NSIS.
+- El backend se empaqueta con PyInstaller como `vespera-backend.exe`.
+- El instalador para jugadores se arma en Windows con
+  `herramientas\construir-instalador.bat`. Pasos e id de Microsoft:
+  `docs/PUBLICAR.md`.

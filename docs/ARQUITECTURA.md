@@ -364,7 +364,10 @@ chunks.
 - **Descargas legales**: el repo nunca incluye jars ni assets; el launcher los
   pide a Mojang en el equipo del usuario.
 - **Identidad offline** por ahora: UUID determinista. La build pública con
-  OAuth de Microsoft irá aparte.
+  OAuth de Microsoft irá aparte. El client id no se inventa: ver
+  `docs/PUBLICAR.md`.
+- **Datos del jugador** en `%APPDATA%\Vespera`, no junto al programa.
+  Si hay una carpeta `datos/` vieja, se copia y se deja el original.
 
 ## API local
 

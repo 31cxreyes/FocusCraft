@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
+
+if not os.environ.get("VESPERA_DATOS"):
+    os.environ["VESPERA_DATOS"] = tempfile.mkdtemp(prefix="vespera-pruebas-")
 import threading
 import unittest
 import urllib.error

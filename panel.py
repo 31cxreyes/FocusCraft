@@ -22,12 +22,18 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 RAIZ = Path(__file__).resolve().parent
+if getattr(sys, "frozen", False):
+    _meipass = getattr(sys, "_MEIPASS", None)
+    if _meipass:
+        RAIZ = Path(_meipass)
 sys.path.insert(0, str(RAIZ))
 
 from nucleo import control  # noqa: E402
+from nucleo.rutas import preparar_datos, raiz_programa  # noqa: E402
 
+RAIZ = raiz_programa()
 PANEL = RAIZ / "panel"
-DATOS = RAIZ / "datos"
+DATOS = preparar_datos(RAIZ)
 FUENTES = {"Marcellus-Regular.ttf", "Manrope.ttf", "JetBrainsMono.ttf"}
 CUERPO_MAX = 1 * 1024 * 1024
 LOCALES = {"127.0.0.1", "localhost", "::1"}

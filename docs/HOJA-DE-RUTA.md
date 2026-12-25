@@ -80,7 +80,7 @@
 
 ### Publicación
 - [ ] Build público sin modo local documentado.
-- [ ] Instalador con icono propio.
+- [ ] Instalador con icono propio (config NSIS y scripts listos; falta armarlo en Windows).
 - [ ] Capturas y README final sin contenido de terceros.
 - [ ] Revisión del historial de git antes de abrir el repo.
 - [ ] Repo privado en GitHub y primer push.

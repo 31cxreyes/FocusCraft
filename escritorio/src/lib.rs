@@ -197,6 +197,14 @@ mod escritorio {
         None
     }
 
+    fn nombres_backend() -> &'static [&'static str] {
+        if cfg!(windows) {
+            &["vespera-backend.exe", "focuscraft-backend.exe"]
+        } else {
+            &["vespera-backend", "focuscraft-backend"]
+        }
+    }
+
     fn backend_empaquetado() -> Option<PathBuf> {
         if let Ok(valor) = env::var("VESPERA_BACKEND") {
             let ruta = PathBuf::from(valor);
@@ -206,13 +214,19 @@ mod escritorio {
         }
         let exe = env::current_exe().ok()?;
         let carpeta = exe.parent()?;
-        let nombre = if cfg!(windows) {
-            "vespera-backend.exe"
-        } else {
-            "vespera-backend"
-        };
-        let ruta = carpeta.join(nombre);
-        ruta.is_file().then_some(ruta)
+        let mut candidatos = vec![carpeta.to_path_buf(), carpeta.join("resources")];
+        if let Some(padre) = carpeta.parent() {
+            candidatos.push(padre.to_path_buf());
+        }
+        for base in candidatos {
+            for nombre in nombres_backend() {
+                let ruta = base.join(nombre);
+                if ruta.is_file() {
+                    return Some(ruta);
+                }
+            }
+        }
+        None
     }
 
     fn python_sirve(ruta: &std::path::Path) -> bool {
@@ -287,7 +301,7 @@ mod escritorio {
             descripcion = format!("backend empaquetado {}", empaquetado.display());
         } else {
             let raiz = raiz_proyecto().ok_or_else(|| {
-                "no encontre la carpeta de Vespera: faltan servidor.py, panel.py o nucleo/ cerca del .exe. Copia la carpeta completa del proyecto, no solo el ejecutable.".to_string()
+                "falta vespera-backend.exe junto a Vespera.exe. Reinstala Vespera con el instalador. En desarrollo, copia la carpeta completa del proyecto o define VESPERA_RAIZ.".to_string()
             })?;
             let script = match modo {
                 Modo::Launcher => raiz.join("servidor.py"),

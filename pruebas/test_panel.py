@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import subprocess
 import sys
 import tempfile
+
+if not os.environ.get("VESPERA_DATOS"):
+    os.environ["VESPERA_DATOS"] = tempfile.mkdtemp(prefix="vespera-pruebas-")
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
