@@ -4,7 +4,8 @@
     "active": true,
     "targets": ["nsis"],
     "resources": {
-      "../dist/vespera-backend.exe": "vespera-backend.exe"
+      "../dist/vespera-backend.exe": "vespera-backend.exe",
+      "../dist/cliente_ms.txt": "cliente_ms.txt"
     }
   }
 }
