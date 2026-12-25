@@ -47,6 +47,11 @@ def main() -> int:
     if cliente.is_file():
         shutil.copy2(cliente, dist / "cliente_ms.txt")
         print(f"copie cliente_ms.txt a {dist}")
+    else:
+        # el instalador lleva un archivo vacio para que el jugador pueda
+        # pegar su id despues o usar %APPDATA%\\Vespera\\cliente_ms.txt
+        shutil.copy2(RAIZ / "cliente_ms.example.txt", dist / "cliente_ms.txt")
+        print("sin cliente_ms.txt: empaqueto cliente_ms.txt de ejemplo (sin id)")
 
     print(f"backend: {generado} ({generado.stat().st_size / 1048576:.1f} MB)")
     return 0

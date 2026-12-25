@@ -23,6 +23,8 @@ if not exist "dist\vespera-backend.exe" (
 
 if exist "cliente_ms.txt" (
   copy /Y "cliente_ms.txt" "dist\cliente_ms.txt" >nul
+) else (
+  copy /Y "cliente_ms.example.txt" "dist\cliente_ms.txt" >nul
 )
 
 echo [2/4] Preparando la ventana Tauri...
