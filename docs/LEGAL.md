@@ -48,9 +48,9 @@ NO ESTÁ APROBADO NI ASOCIADO CON MOJANG NI CON MICROSOFT.
 | Decir "compatible con" | Usar la textura de pasto, la cara de creeper, el ícono del juego |
 | Autoría propia clara | Imitar la tipografía o el estilo de la marca oficial |
 
-Nombre del proyecto: **FocusCraft**. El nombre no contiene la marca. La
-descripción sí puede nombrarla. Si algún día hay logo propio, que no derive de
-ningún activo de Mojang.
+Nombre del proyecto: **Vespera**. El nombre no contiene la marca. La
+descripción sí puede nombrarla. El logo propio (monograma V con destello rojo)
+no deriva de ningún activo de Mojang.
 
 ## 4. Archivos del juego: lo más importante
 

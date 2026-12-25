@@ -13,6 +13,6 @@ if errorlevel 1 (
 )
 
 echo.
-echo Listo: target\release\focuscraft-escritorio.exe
+echo Listo: target\release\vespera-escritorio.exe
 echo Abrilo con iniciar-pc.bat o panel-pc.bat.
 pause

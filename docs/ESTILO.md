@@ -1,4 +1,4 @@
-# Estilo FocusCraft — sistema visual
+# Estilo Vespera — sistema visual
 
 Documento autocontenido. Sirve para dos cosas: cambiar esta interfaz sin
 romperla, y pedirle a una IA una pantalla nueva con el mismo carácter.
@@ -125,11 +125,13 @@ hero.
 ### 5.1 Marca
 
 ```
-FOCUSCRAFT ──── JAVA EDITION
+[V] VESPERA ──── JAVA EDITION
 ```
 
+Monograma de 26 × 26 px (`ui/logo.svg`): cuadrado tinta redondeado (rx 8) con
+una V en papel y un destello rojo sangre arriba. Después **VESPERA** en
 Marcellus con tracking `0.22em`, línea de 34 × 1 px en `rgba(10,10,10,0.35)`,
-subtítulo en mono 9 px color `--gris`. Separación entre piezas: 12 px.
+subtítulo en mono 9 px color `--gris`. Separación entre piezas: 10 px.
 
 ### 5.2 Rail de instancias
 

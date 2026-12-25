@@ -1,5 +1,5 @@
-SERVIDOR PORTABLE - FOCUSCRAFT
-==============================
+SERVIDOR PORTABLE - VESPERA
+===========================
 
 Esto es el servidor dedicado completo: mundo, 72 mods, Java 17, el tunel
 playit y las herramientas para apagarlo bien. Anda en cualquier PC con
@@ -7,7 +7,7 @@ Windows 10/11 de 64 bits y 8 GB de RAM o mas. No hay que instalar nada.
 
 COMO PRENDERLO
 --------------
-1. Descomprimi el zip entero en una carpeta fija, por ejemplo C:\FocusCraft.
+1. Descomprimi el zip entero en una carpeta fija, por ejemplo C:\Vespera.
    No lo dejes dentro de Descargas ni en un pendrive: el mundo escribe ahi.
 2. Doble clic en INICIAR.bat.
 3. La primera vez tarda unos 40 segundos en decir "Done". Es normal.

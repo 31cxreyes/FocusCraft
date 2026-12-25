@@ -1,4 +1,4 @@
-//! Nucleo de FocusCraft para escritorio y telefono.
+//! Nucleo de Vespera para escritorio y telefono.
 //!
 //! En Windows Tauri abre una ventana sobre WebView2, arranca el backend Python
 //! (`servidor.py` o `panel.py`) en un puerto libre de loopback y lo mata al
@@ -8,13 +8,13 @@
 //! servidor de la PC con la clave del telefono.
 //!
 //! Modos de escritorio:
-//!   focuscraft-escritorio            launcher principal (1280x760)
-//!   focuscraft-escritorio --panel    panel del servidor (560x720)
+//!   vespera-escritorio            launcher principal (1320x820)
+//!   vespera-escritorio --panel    panel del servidor (560x720)
 //!
 //! Variables utiles para desarrollo o empaquetado:
-//!   FOCUSCRAFT_RAIZ      carpeta que contiene servidor.py y panel.py
-//!   FOCUSCRAFT_PYTHON    ejecutable de Python a usar
-//!   FOCUSCRAFT_BACKEND   ejecutable empaquetado que reemplaza al script
+//!   VESPERA_RAIZ      carpeta que contiene servidor.py y panel.py
+//!   VESPERA_PYTHON    ejecutable de Python a usar
+//!   VESPERA_BACKEND   ejecutable empaquetado que reemplaza al script
 
 #[cfg(mobile)]
 use tauri::{WebviewUrl, WebviewWindowBuilder};
@@ -23,9 +23,8 @@ use tauri::{WebviewUrl, WebviewWindowBuilder};
 mod escritorio {
     use std::env;
     use std::fs::OpenOptions;
-    use std::io;
     use std::io::Write;
-    use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+    use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
     use std::path::PathBuf;
     use std::process::{Child, Command, Stdio};
     use std::sync::Mutex;
@@ -42,7 +41,7 @@ mod escritorio {
         let base = env::var_os("LOCALAPPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("."));
-        base.join("FocusCraft").join("launcher.log")
+        base.join("Vespera").join("launcher.log")
     }
 
     pub fn registrar(msg: &str) {
@@ -97,7 +96,7 @@ mod escritorio {
         let ruta = ruta_log();
         registrar(&format!("FALLO DE ARRANQUE: {fallo}"));
         aviso(
-            "FocusCraft no pudo arrancar",
+            "Vespera no pudo arrancar",
             &format!(
                 "{fallo}\n\nDetalle completo en:\n{}",
                 ruta.display()
@@ -142,14 +141,14 @@ mod escritorio {
         fn ventana(self) -> Ventana {
             match self {
                 Modo::Launcher => Ventana {
-                    titulo: "FocusCraft",
-                    ancho: 1280.0,
-                    alto: 760.0,
-                    minimo_ancho: 960.0,
-                    minimo_alto: 600.0,
+                    titulo: "Vespera",
+                    ancho: 1320.0,
+                    alto: 820.0,
+                    minimo_ancho: 980.0,
+                    minimo_alto: 640.0,
                 },
                 Modo::Panel => Ventana {
-                    titulo: "FocusCraft — Servidor",
+                    titulo: "Nodo — Servidor",
                     ancho: 560.0,
                     alto: 720.0,
                     minimo_ancho: 480.0,
@@ -159,13 +158,16 @@ mod escritorio {
         }
     }
 
-    fn puerto_libre() -> io::Result<u16> {
-        let sonda = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
-        Ok(sonda.local_addr()?.port())
+    fn archivo_puerto() -> PathBuf {
+        let marca = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        env::temp_dir().join(format!("vespera-puerto-{}-{marca}.txt", std::process::id()))
     }
 
     fn raiz_proyecto() -> Option<PathBuf> {
-        if let Ok(valor) = env::var("FOCUSCRAFT_RAIZ") {
+        if let Ok(valor) = env::var("VESPERA_RAIZ") {
             let ruta = PathBuf::from(valor);
             if ruta.join("servidor.py").is_file() && ruta.join("panel.py").is_file() {
                 return Some(ruta);
@@ -196,7 +198,7 @@ mod escritorio {
     }
 
     fn backend_empaquetado() -> Option<PathBuf> {
-        if let Ok(valor) = env::var("FOCUSCRAFT_BACKEND") {
+        if let Ok(valor) = env::var("VESPERA_BACKEND") {
             let ruta = PathBuf::from(valor);
             if ruta.is_file() {
                 return Some(ruta);
@@ -205,24 +207,51 @@ mod escritorio {
         let exe = env::current_exe().ok()?;
         let carpeta = exe.parent()?;
         let nombre = if cfg!(windows) {
-            "focuscraft-backend.exe"
+            "vespera-backend.exe"
         } else {
-            "focuscraft-backend"
+            "vespera-backend"
         };
         let ruta = carpeta.join(nombre);
         ruta.is_file().then_some(ruta)
     }
 
+    fn python_sirve(ruta: &std::path::Path) -> bool {
+        let mut prueba = Command::new(ruta);
+        prueba.args(["-c", "import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)"]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            prueba.creation_flags(CREATE_NO_WINDOW);
+        }
+        prueba
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
+    }
+
     fn python_sistema() -> PathBuf {
-        if let Ok(valor) = env::var("FOCUSCRAFT_PYTHON") {
+        if let Ok(valor) = env::var("VESPERA_PYTHON") {
             return PathBuf::from(valor);
         }
         if cfg!(windows) {
-            // pythonw evita la consola; python sirve de respaldo.
+            // pythonw evita la consola; se prueba que sea Python 3.10 o mas nuevo.
+            let mut primero: Option<PathBuf> = None;
             for nombre in ["pythonw.exe", "python.exe", "py.exe"] {
                 if let Some(ruta) = buscar_en_path(nombre) {
-                    return ruta;
+                    if primero.is_none() {
+                        primero = Some(ruta.clone());
+                    }
+                    if python_sirve(&ruta) {
+                        return ruta;
+                    }
                 }
+            }
+            if let Some(ruta) = primero {
+                return ruta;
             }
         }
         PathBuf::from("python3")
@@ -239,7 +268,7 @@ mod escritorio {
         None
     }
 
-    fn lanzar_backend(modo: Modo, puerto: u16) -> Result<Child, String> {
+    fn lanzar_backend(modo: Modo, archivo_puerto: &std::path::Path) -> Result<Child, String> {
         let mut comando;
         let descripcion: String;
 
@@ -253,11 +282,12 @@ mod escritorio {
                     comando.arg("panel");
                 }
             }
-            comando.arg("--puerto").arg(puerto.to_string());
+            comando.arg("--puerto").arg("0");
+            comando.arg("--puerto-archivo").arg(archivo_puerto);
             descripcion = format!("backend empaquetado {}", empaquetado.display());
         } else {
             let raiz = raiz_proyecto().ok_or_else(|| {
-                "no encontre la carpeta de FocusCraft: faltan servidor.py, panel.py o nucleo/ cerca del .exe. Copia la carpeta completa del proyecto, no solo el ejecutable.".to_string()
+                "no encontre la carpeta de Vespera: faltan servidor.py, panel.py o nucleo/ cerca del .exe. Copia la carpeta completa del proyecto, no solo el ejecutable.".to_string()
             })?;
             let script = match modo {
                 Modo::Launcher => raiz.join("servidor.py"),
@@ -265,7 +295,8 @@ mod escritorio {
             };
             let python = python_sistema();
             comando = Command::new(&python);
-            comando.arg(&script).arg("--puerto").arg(puerto.to_string());
+            comando.arg(&script).arg("--puerto").arg("0");
+            comando.arg("--puerto-archivo").arg(archivo_puerto);
             if matches!(modo, Modo::Panel) {
                 comando.arg("--sin-ventana");
             }
@@ -276,7 +307,7 @@ mod escritorio {
             );
         }
 
-        registrar(&format!("lanzando backend: {descripcion} (puerto {puerto})"));
+        registrar(&format!("lanzando backend: {descripcion} (puerto automatico)"));
 
         comando.stdin(Stdio::null());
         // stdout y stderr del backend van al mismo log: si Python muere, queda el rastro.
@@ -307,21 +338,27 @@ mod escritorio {
             .map_err(|fallo| format!("no pude arrancar el backend ({descripcion}): {fallo}"))
     }
 
-    fn esperar_backend(puerto: u16, hijo: &mut Child) -> Result<(), String> {
-        let direccion = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), puerto);
+    /// Espera a que el backend escriba su puerto real y conteste en el.
+    /// Ya no se elige puerto antes de lanzar: no hay carrera con otro proceso.
+    fn esperar_backend(archivo: &std::path::Path, hijo: &mut Child) -> Result<u16, String> {
         let inicio = Instant::now();
         while inicio.elapsed() < ESPERA_BACKEND {
             if let Ok(Some(estado)) = hijo.try_wait() {
                 return Err(format!("el backend termino antes de tiempo ({estado})"));
             }
-            if TcpStream::connect_timeout(&direccion, Duration::from_millis(150)).is_ok() {
-                return Ok(());
+            if let Ok(texto) = std::fs::read_to_string(archivo) {
+                if let Ok(puerto) = texto.trim().parse::<u16>() {
+                    if puerto > 0 {
+                        let direccion = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), puerto);
+                        if TcpStream::connect_timeout(&direccion, Duration::from_millis(150)).is_ok() {
+                            return Ok(puerto);
+                        }
+                    }
+                }
             }
             thread::sleep(SONDEO);
         }
-        Err(format!(
-            "el backend no abrio el puerto {puerto} a tiempo"
-        ))
+        Err("el backend no abrio su puerto a tiempo".to_string())
     }
 
     fn detener_backend(app: &tauri::AppHandle) {
@@ -330,6 +367,18 @@ mod escritorio {
             return;
         };
         if let Some(mut hijo) = guardia.take() {
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                let _ = Command::new("taskkill")
+                    .args(["/PID", &hijo.id().to_string(), "/T", "/F"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .status();
+            }
             let _ = hijo.kill();
             let _ = hijo.wait();
         }
@@ -342,21 +391,36 @@ mod escritorio {
     ) -> Result<(), Box<dyn std::error::Error>> {
         let url = format!("http://127.0.0.1:{puerto}/").parse()?;
         let ventana = modo.ventana();
-        WebviewWindowBuilder::new(app, modo.etiqueta(), WebviewUrl::External(url))
+        let mut constructor = WebviewWindowBuilder::new(app, modo.etiqueta(), WebviewUrl::External(url))
             .title(ventana.titulo)
             .inner_size(ventana.ancho, ventana.alto)
             .min_inner_size(ventana.minimo_ancho, ventana.minimo_alto)
-            .center()
-            .build()?;
+            .additional_browser_args("--autoplay-policy=no-user-gesture-required")
+            .center();
+        if matches!(modo, Modo::Panel) {
+            let rgba = include_bytes!("../icons/nodo.rgba").to_vec();
+            constructor = constructor.icon(tauri::image::Image::new_owned(rgba, 128, 128))?;
+        }
+        constructor.build()?;
         Ok(())
     }
 
     pub fn configurar(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         let modo = Modo::desde_args();
         registrar(&format!("arranque modo {modo:?} (pid {})", std::process::id()));
-        let puerto = puerto_libre().map_err(|e| format!("sin puerto libre: {e}"))?;
-        let mut hijo = lanzar_backend(modo, puerto)?;
-        esperar_backend(puerto, &mut hijo)?;
+        let archivo = archivo_puerto();
+        let _ = std::fs::remove_file(&archivo);
+        let mut hijo = lanzar_backend(modo, &archivo)?;
+        let puerto = match esperar_backend(&archivo, &mut hijo) {
+            Ok(p) => p,
+            Err(fallo) => {
+                let _ = hijo.kill();
+                let _ = hijo.wait();
+                let _ = std::fs::remove_file(&archivo);
+                return Err(fallo.into());
+            }
+        };
+        let _ = std::fs::remove_file(&archivo);
 
         let pid = hijo.id();
         app.manage(EstadoBackend {
@@ -364,7 +428,10 @@ mod escritorio {
         });
         registrar(&format!("backend {modo:?} pid {pid} escuchando en 127.0.0.1:{puerto}"));
 
-        abrir_ventana(app, modo, puerto)?;
+        if let Err(fallo) = abrir_ventana(app, modo, puerto) {
+            detener_backend(app.handle());
+            return Err(fallo);
+        }
         registrar("ventana abierta");
 
         // Si el backend muere solo, la ventana no sirve: cerramos todo.
@@ -426,7 +493,7 @@ fn conectar(ventana: tauri::WebviewWindow, url: String) -> Result<(), String> {
 #[cfg(mobile)]
 fn abrir_conexion(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("FocusCraft")
+        .title("Vespera")
         .inner_size(420.0, 760.0)
         .build()?;
     Ok(())

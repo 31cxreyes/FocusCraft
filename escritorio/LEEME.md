@@ -1,4 +1,4 @@
-# FocusCraft Escritorio (Tauri)
+# Vespera Escritorio (Tauri)
 
 Ventana nativa para PC Windows. Reemplaza al antiguo launcher basado en
 `msedge --app`: Tauri abre una ventana sobre WebView2 y maneja el backend
@@ -18,7 +18,7 @@ escritorio\iniciar-pc.bat
 escritorio\panel-pc.bat
 ```
 
-`compilar.bat` genera `target\release\focuscraft-escritorio.exe` (~9 MB).
+`compilar.bat` genera `target\release\vespera-escritorio.exe` (~9 MB).
 `iniciar-pc.bat` abre la ventana principal (1280x760).
 `panel-pc.bat` abre el panel del servidor (560x720).
 
@@ -35,9 +35,9 @@ cerrarse matan su backend Python sin dejar listeners ni WebView2 colgados.
 
 ## Variables de desarrollo
 
-- `FOCUSCRAFT_RAIZ`: carpeta del proyecto si el .exe queda lejos.
-- `FOCUSCRAFT_PYTHON`: ruta a `python.exe`/`pythonw.exe`.
-- `FOCUSCRAFT_BACKEND`: ejecutable empaquetado que reemplaza al script.
+- `VESPERA_RAIZ`: carpeta del proyecto si el .exe queda lejos.
+- `VESPERA_PYTHON`: ruta a `python.exe`/`pythonw.exe`.
+- `VESPERA_BACKEND`: ejecutable empaquetado que reemplaza al script.
 
 ## Modo teléfono (Android)
 
@@ -67,7 +67,7 @@ Python en redes privadas; como alternativa para pruebas está
 
 1. Instalar el APK debug
    (`escritorio\gen\android\app\build\outputs\apk\universal\debug\app-universal-debug.apk`).
-2. Abrir FocusCraft. En Android 17 aparece el diálogo "¿Permitir que FocusCraft
+2. Abrir Vespera. En Android 17 aparece el diálogo "¿Permitir que Vespera
    encuentre dispositivos cercanos…?" (`ACCESS_LOCAL_NETWORK`): aceptar una vez.
 3. Escribir la dirección de la PC (o pegar el enlace completo) y la clave;
    pulsar **Conectar**.
@@ -115,7 +115,7 @@ npx tauri android build --debug --apk --target aarch64
   `MainActivity.kt`).
 
 `escritorio/.cargo/config.toml` agrega `-Wl,-z,max-page-size=16384` al target
-`aarch64-linux-android` para que `libfocuscraft_escritorio_lib.so` quede alineado
+`aarch64-linux-android` para que `libvespera_escritorio_lib.so` quede alineado
 a páginas de 16 KB; sin eso Android 17 muestra el aviso "Esta app no es
 compatible con 16 KB" al abrir el APK debug.
 
@@ -124,4 +124,4 @@ compatible con 16 KB" al abrir el APK debug.
 - `bundle.active` está en `false` para compilar rápido.
 - Para instalador MSI/NSIS: activar bundle, agregar iconos y definir recursos.
 - Para distribuir a otra PC: empaquetar `servidor.py`/`panel.py`/`nucleo/` con
-  PyInstaller como `focuscraft-backend.exe` al lado del .exe de Tauri.
+  PyInstaller como `vespera-backend.exe` al lado del .exe de Tauri.

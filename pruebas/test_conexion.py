@@ -123,7 +123,7 @@ class PruebaSonda(unittest.TestCase):
         self.assertEqual(salida["modo"], "premium")
 
     def test_libre(self):
-        cuerpo = _varint(0x02) + bytes(16) + _texto("FocusCraft")
+        cuerpo = _varint(0x02) + bytes(16) + _texto("Vespera")
         falso = ServidorFalso(_varint(len(cuerpo)) + cuerpo)
         try:
             salida = estado.modalidad(f"127.0.0.1:{falso.puerto}", 777)
@@ -150,7 +150,7 @@ class PruebaSonda(unittest.TestCase):
         viejo = estado._inicio_sesion(47)
         nuevo = estado._inicio_sesion(767)
         self.assertLess(len(viejo), len(nuevo))
-        self.assertTrue(nuevo.endswith(estado._uuid_libre("FocusCraft")))
+        self.assertTrue(nuevo.endswith(estado._uuid_libre("Vespera")))
         otro = estado._inicio_sesion(767, "31cxreyes")
         self.assertTrue(otro.endswith(estado._uuid_libre("31cxreyes")))
         self.assertNotEqual(estado._uuid_libre("uno"), estado._uuid_libre("dos"))

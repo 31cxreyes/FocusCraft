@@ -16,7 +16,7 @@ import urllib.request
 from pathlib import Path
 
 API = "https://api.modrinth.com/v2"
-AGENTE = "FocusCraft/1.0 (contacto: local)"
+AGENTE = "Vespera/1.0 (contacto: local)"
 
 
 class FalloModrinth(Exception):

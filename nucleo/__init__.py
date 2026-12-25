@@ -1,4 +1,4 @@
-"""Motor del launcher FocusCraft.
+"""Motor del launcher Vespera.
 
 Todo lo que sabe de Minecraft vive aqui: manifiesto, descargas, reglas,
 classpath y arranque. Nada de interfaz, nada de ventanas, para que el motor

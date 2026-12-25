@@ -71,7 +71,7 @@ PROPIEDADES = {
     "gamemode": "survival",
     "pvp": "true",
     "level-name": "world",
-    "motd": "FocusCraft - Create 1.20.1",
+    "motd": "Vespera - Create 1.20.1",
     "white-list": "false",
 }
 
@@ -191,15 +191,16 @@ def _propiedades(dir_servidor: Path) -> None:
                 clave, valor = linea.split("=", 1)
                 actuales[clave.strip()] = valor.strip()
     actuales.update(PROPIEDADES)
-    texto = "#FocusCraft\n" + "\n".join(f"{k}={v}" for k, v in actuales.items()) + "\n"
+    texto = "#Vespera\n" + "\n".join(f"{k}={v}" for k, v in actuales.items()) + "\n"
     ruta.write_text(texto, encoding="utf-8")
 
 
-def _memoria(dir_servidor: Path) -> None:
+def _memoria(dir_servidor: Path, memoria: str | None = None) -> None:
+    valor = memoria or MEMORIA
     ruta = dir_servidor / "user_jvm_args.txt"
     lineas = [
-        f"-Xms{int(MEMORIA[:-1]) // 2}G",
-        f"-Xmx{MEMORIA}",
+        f"-Xms{int(valor[:-1]) // 2}G",
+        f"-Xmx{valor}",
         "-XX:+UseG1GC",
         "-XX:+ParallelRefProcEnabled",
         "-XX:MaxGCPauseMillis=200",
@@ -230,6 +231,18 @@ def configurar(raiz: Path) -> dict:
     eula = dir_servidor / "eula.txt"
     eula.write_text("eula=true\n", encoding="utf-8")
     return {"carpeta": str(dir_servidor), "puerto": PUERTO, "memoria": MEMORIA}
+
+
+def fijar_memoria(raiz: Path, memoria: str) -> dict:
+    """Reescribe user_jvm_args.txt con otra RAM (ej. '4G'). Solo con el servidor apagado."""
+    valor = str(memoria or "").strip().upper()
+    if not re.fullmatch(r"[1-9]\d{0,2}G", valor):
+        raise ValueError("memoria invalida; usa algo como 4G o 6G")
+    dir_servidor = raiz_servidor(Path(raiz))
+    if not dir_servidor.is_dir():
+        raise RuntimeError("el servidor todavia no esta instalado")
+    _memoria(dir_servidor, valor)
+    return {"memoria": valor, "archivo": str(dir_servidor / "user_jvm_args.txt")}
 
 
 def preparar(raiz: Path, instancia: str = "create", decir=None) -> dict:

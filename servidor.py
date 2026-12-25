@@ -12,9 +12,11 @@ ruta caiga dentro de datos/.
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import mimetypes
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -27,7 +29,8 @@ from urllib.parse import parse_qs, urlparse
 RAIZ = Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
 
-from nucleo import catalogo, estado, fondo, gpu, java, mundos, registro, remoto, salud, servidores, shaders
+from nucleo import (cargadores, catalogo, estado, fondo, gpu, java, mundos, musica,
+                    registro, remoto, salud, servidores, shaders, spotify)
 from nucleo import paquete as paquetes
 from nucleo.cuenta import Cuenta
 from nucleo.estado import Procesos, latido, modalidad
@@ -36,6 +39,7 @@ from nucleo.mojang import Version
 
 UI = RAIZ / "ui"
 DATOS = RAIZ / "datos"
+CUERPO_MAX = 4 * 1024 * 1024
 
 instancias = Instancias(DATOS)
 procesos = Procesos()
@@ -53,6 +57,23 @@ def _fase(ident: str, texto: str, detalle: str = "") -> None:
         fases[ident] = {"fase": texto, "detalle": detalle}
 
 
+def _fase_actual(ident: str) -> dict | None:
+    with cerrojo:
+        actual = fases.get(ident)
+        return dict(actual) if actual else None
+
+
+def _reservar_fase(ident: str, estados_ocupado: tuple[str, ...],
+                   nueva_fase: str, detalle: str = "") -> bool:
+    """Reserva atomicamente una tarea de fondo para evitar dobles ejecuciones."""
+    with cerrojo:
+        actual = fases.get(ident)
+        if actual and actual.get("fase") in estados_ocupado:
+            return False
+        fases[ident] = {"fase": nueva_fase, "detalle": detalle}
+        return True
+
+
 def _dentro_de_datos(ruta: Path) -> bool:
     try:
         objetivo = Path(ruta).resolve()
@@ -62,15 +83,29 @@ def _dentro_de_datos(ruta: Path) -> bool:
     return objetivo == base or base in objetivo.parents
 
 
+def _mc_de(instancia: dict) -> str:
+    """Version base de Minecraft de una instancia (sin el cargador)."""
+    mc = str(instancia.get("mc") or "").strip()
+    if mc:
+        return mc
+    encontrado = re.match(r"^(\d+\.\d+(?:\.\d+)?)", str(instancia.get("version") or ""))
+    return encontrado.group(1) if encontrado else ""
+
+
+def _java_mayor(instancia: dict) -> int:
+    mc = _mc_de(instancia)
+    return catalogo.java_para(mc) if mc else 21
+
+
 def _con_java(instancia: dict) -> dict:
     """La instancia con el Java que pide su version, para no duplicar la tabla."""
-    return {**instancia, "java": catalogo.java_para(instancia["version"])}
+    return {**instancia, "java": _java_mayor(instancia)}
 
 
 def _java_de(ident: str) -> Path | None:
     """Ruta del java.exe que usaria esa instancia."""
     instancia = instancias.obtener(ident)
-    elegido = java.elegir(DATOS, catalogo.java_para(instancia["version"]))
+    elegido = java.elegir(DATOS, _java_mayor(instancia))
     return Path(elegido["ruta"]) if elegido else None
 
 
@@ -86,6 +121,13 @@ def _direccion(consulta: dict) -> str:
     return f"{host}:{puerto}" if puerto else host
 
 
+def _entero(consulta: dict, nombre: str, defecto: int) -> int:
+    try:
+        return int((consulta.get(nombre) or [defecto])[0])
+    except (TypeError, ValueError) as fallo:
+        raise ValueError(f"{nombre} invalido") from fallo
+
+
 def _abrir(ruta: Path) -> None:
     if not _dentro_de_datos(ruta):
         raise PermissionError("fuera de la carpeta de datos")
@@ -98,6 +140,27 @@ def _abrir(ruta: Path) -> None:
         subprocess.Popen(["xdg-open", str(destino)])
 
 
+def _instalar_cargador_en_fondo(ident: str, mc: str, cargador: str,
+                                cargador_version: str) -> None:
+    clave = f"cargador-{ident}"
+
+    def trabajo() -> None:
+        try:
+            def decir(etapa: str, detalle: str = "") -> None:
+                texto = f"{etapa} {detalle}".strip()
+                if texto:
+                    _fase(clave, "instalando", texto)
+
+            resultado = cargadores.instalar(DATOS, mc, cargador, cargador_version, decir=decir)
+            _fase(clave, "listo", resultado.get("version", mc))
+        except Exception as fallo:  # noqa: BLE001
+            traceback.print_exc()
+            _fase(clave, "error", f"{type(fallo).__name__}: {fallo}")
+
+    _fase(clave, "instalando", "iniciando")
+    threading.Thread(target=trabajo, daemon=True).start()
+
+
 # --------------------------------------------------------------------------
 # arranque del juego
 # --------------------------------------------------------------------------
@@ -105,6 +168,9 @@ def _arrancar(ident: str) -> None:
     try:
         instancia = instancias.obtener(ident)
         version_pedida = instancia["version"]
+        if not version_pedida:
+            _fase(ident, "error", "la instancia no tiene version")
+            return
         destino = instancia.get("destino") or {}
         tipo = destino.get("tipo", "menu")
         valor = str(destino.get("valor", ""))
@@ -112,17 +178,25 @@ def _arrancar(ident: str) -> None:
             valor = servidores.normalizar(valor)
         _fase(ident, "preparando", version_pedida)
 
-        if java.elegir(DATOS, catalogo.java_para(version_pedida)) is None:
-            _fase(ident, "falta-java", f"Java {catalogo.java_para(version_pedida)}")
+        mayor = _java_mayor(instancia)
+        if java.elegir(DATOS, mayor) is None:
+            _fase(ident, "falta-java", f"Java {mayor}")
             return
 
-        version = Version.preparar(DATOS, version_pedida)
+        try:
+            version = Version.preparar(DATOS, version_pedida)
+        except FileNotFoundError as fallo:
+            _fase(ident, "error", f"falta instalar la version {version_pedida} ({fallo})")
+            return
+
         if not (version.carpeta / f"{version_pedida}.jar").exists():
             _fase(ident, "descargando", "primera vez")
 
             def aviso(etapa: str, cuantos: int) -> None:
                 if etapa in ("librerias", "assets"):
                     _fase(ident, "descargando", f"{etapa} {cuantos}")
+                elif etapa == "listo":
+                    _fase(ident, "descargando", "verificando")
 
             version.instalar(aviso)
 
@@ -174,22 +248,30 @@ def _arrancar(ident: str) -> None:
         procesos.guardar(ident, proceso)
         _fase(ident, "jugando", f"PID {proceso.pid}")
         threading.Thread(target=_al_cerrar_juego,
-                         args=(proceso, juego), daemon=True).start()
+                         args=(proceso, juego, ident), daemon=True).start()
     except Exception as fallo:  # noqa: BLE001
         _fase(ident, "error", f"{type(fallo).__name__}: {fallo}")
         traceback.print_exc()
+    finally:
+        procesos.liberar(ident)
 
 
-def _al_cerrar_juego(proceso: subprocess.Popen, juego: Path) -> None:
+def _al_cerrar_juego(proceso: subprocess.Popen, juego: Path, ident: str) -> None:
     """Al salir el juego, devuelve servers.dat a la lista del launcher.
 
     Una partida abierta vuelca su lista en memoria aunque el launcher haya
     agregado servidores mientras tanto; aqui se repara en cuanto se cierra.
+    Tambien limpia la fase para que la interfaz no siga diciendo "jugando".
     """
     try:
         proceso.wait()
     except OSError:
-        return
+        pass
+    finally:
+        procesos.liberar(ident)
+        actual = _fase_actual(ident)
+        if actual and actual.get("fase") in ("jugando", "arrancando"):
+            _fase(ident, "inactivo", "juego cerrado")
     try:
         servidores.cerrar_sesion(juego)
     except OSError:
@@ -200,7 +282,7 @@ def _al_cerrar_juego(proceso: subprocess.Popen, juego: Path) -> None:
 # HTTP
 # --------------------------------------------------------------------------
 class Manejador(BaseHTTPRequestHandler):
-    server_version = "FocusCraft/1.0"
+    server_version = "Vespera/1.0"
 
     def log_message(self, formato: str, *args) -> None:
         pass
@@ -276,26 +358,50 @@ class Manejador(BaseHTTPRequestHandler):
                 restante -= len(trozo)
 
     def _cuerpo(self) -> dict:
-        largo = int(self.headers.get("Content-Length") or 0)
+        try:
+            largo = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError) as fallo:
+            raise ValueError("Content-Length invalido") from fallo
+        if largo < 0:
+            raise ValueError("Content-Length invalido")
+        if largo > CUERPO_MAX:
+            raise ValueError("el cuerpo pasa de 4 MB")
         if not largo:
             return {}
+        crudo = self.rfile.read(largo)
         try:
-            return json.loads(self.rfile.read(largo).decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return {}
+            datos = json.loads(crudo.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as fallo:
+            raise ValueError("cuerpo JSON invalido") from fallo
+        if not isinstance(datos, dict):
+            raise ValueError("el cuerpo debe ser un objeto JSON")
+        return datos
 
-    def _autorizado(self, consulta: dict) -> bool:
+    def _autorizado(self, consulta: dict, permitir_query: bool = True) -> bool:
         return remoto.autorizado(
             self.headers.get("Cookie", ""),
-            consulta,
-            self.headers.get("X-FocusCraft-Token", ""),
+            consulta if permitir_query else {},
+            self.headers.get("X-Vespera-Token", ""),
             TOKEN,
         )
+
+    def _origen_valido(self) -> bool:
+        """Evita CSRF desde otras webs cuando el servidor corre sin token en loopback."""
+        origen = (self.headers.get("Origin") or "").strip()
+        if not origen:
+            return True
+        if TOKEN is not None:
+            host_req = (self.headers.get("Host") or "").split(":", 1)[0].strip().lower()
+            host_orig = (urlparse(origen).hostname or "").strip().lower()
+            return bool(host_orig) and host_orig == host_req
+        parsed = urlparse(origen)
+        host = (parsed.hostname or "").strip().lower()
+        return parsed.scheme in ("http", "https") and remoto.es_local(host)
 
     def _entrar(self, token: str, consulta: dict) -> bool:
         """El enlace con ?token= deja la cookie y limpia la URL."""
         dado = (consulta.get("token") or [""])[0].strip()
-        if not token or not dado or dado != token:
+        if not token or not dado or not hmac.compare_digest(dado, token):
             return False
         self.send_response(302)
         self.send_header("Set-Cookie", remoto.cookie_para(token))
@@ -305,7 +411,20 @@ class Manejador(BaseHTTPRequestHandler):
         self.end_headers()
         return True
 
+    def _descartar_cuerpo_corto(self) -> None:
+        """Drena cuerpos pequenos antes de responder 401/403 para evitar TCP RST en Windows."""
+        try:
+            largo = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            return
+        if 0 < largo <= 65536:
+            try:
+                self.rfile.read(largo)
+            except OSError:
+                pass
+
     def _sin_clave(self) -> None:
+        self._descartar_cuerpo_corto()
         self._json({"error": "clave requerida"}, 401)
 
     # ------------------------------------------------------------------ GET
@@ -329,6 +448,8 @@ class Manejador(BaseHTTPRequestHandler):
                     "ultimas": catalogo.ultimas(DATOS, 6),
                     "cuenta": cuenta.resumen(),
                     "fondo": fondo.estado(DATOS, instancias.ajustes),
+                    "configurado": bool(instancias.ajustes.get("configurado")),
+                    "modo": instancias.ajustes.get("modo", "guiado"),
                 })
                 return
 
@@ -342,13 +463,24 @@ class Manejador(BaseHTTPRequestHandler):
                 self._json({"versiones": catalogo.listar(DATOS, tipo, buscar)})
                 return
 
+            if ruta == "/api/cargadores":
+                mc = (consulta.get("mc") or [""])[0].strip()
+                if not mc:
+                    raise ValueError("falta la version de minecraft")
+                if not catalogo.existe(DATOS, mc):
+                    raise ValueError(f"version de Minecraft desconocida: {mc}")
+                self._json({"mc": mc, "cargadores": cargadores.listar(DATOS, mc)})
+                return
+
             if ruta == "/api/java":
                 self._json({"java": java.detectar(DATOS, refrescar=True)})
                 return
 
             if ruta == "/api/estado":
                 ident = (consulta.get("instancia") or [""])[0]
-                self._json({"fases": fases, "proceso": procesos.estado(ident) if ident else {}})
+                with cerrojo:
+                    copia = {k: dict(v) for k, v in fases.items()}
+                self._json({"fases": copia, "proceso": procesos.estado(ident) if ident else {}})
                 return
 
             if ruta == "/api/paquete":
@@ -363,7 +495,7 @@ class Manejador(BaseHTTPRequestHandler):
                                  "java": paquetes.JAVA},
                     "compatible": instancia["version"] == esperado,
                     "instalado": paquetes.instalado(juego),
-                    "fase": fases.get(f"paquete-{ident}"),
+                    "fase": _fase_actual(f"paquete-{ident}"),
                 })
                 return
 
@@ -401,12 +533,13 @@ class Manejador(BaseHTTPRequestHandler):
                 return
 
             if ruta == "/api/salud":
-                datos = salud.panorama(DATOS)
+                datos = salud.panorama(DATOS, ajustes=instancias.ajustes)
                 self._json({"ok": True, **datos, "resumen": salud.resumen(datos)})
                 return
 
             if ruta == "/api/shaders":
                 ident = (consulta.get("instancia") or [""])[0]
+                instancias.obtener(ident)
                 juego = instancias.juego(ident)
                 self._json({"ok": True, **shaders.leer(juego),
                             "resumen": shaders.resumen(juego)})
@@ -414,24 +547,26 @@ class Manejador(BaseHTTPRequestHandler):
 
             if ruta == "/api/mundos":
                 ident = (consulta.get("instancia") or [""])[0]
+                instancias.obtener(ident)
                 self._json({"mundos": mundos.listar(instancias.juego(ident))})
                 return
 
             if ruta == "/api/servidores":
                 ident = (consulta.get("instancia") or [""])[0]
+                instancias.obtener(ident)
                 self._json({"servidores": servidores.leer(instancias.juego(ident),
                                                            reparar=True)})
                 return
 
             if ruta == "/api/servidor":
                 direccion = _direccion(consulta)
-                protocolo = int((consulta.get("protocolo") or ["777"])[0])
+                protocolo = _entero(consulta, "protocolo", 777)
                 self._json(latido(direccion, protocolo))
                 return
 
             if ruta == "/api/servidor/modo":
                 direccion = _direccion(consulta)
-                protocolo = int((consulta.get("protocolo") or ["777"])[0])
+                protocolo = _entero(consulta, "protocolo", 777)
                 nombre = (consulta.get("nombre") or
                           [instancias.ajustes.get("jugador", "Jugador")])[0]
                 self._json(modalidad(direccion, protocolo, 4.0, nombre))
@@ -439,10 +574,45 @@ class Manejador(BaseHTTPRequestHandler):
 
             if ruta == "/api/servidor/nombre-libre":
                 direccion = _direccion(consulta)
-                protocolo = int((consulta.get("protocolo") or ["777"])[0])
+                protocolo = _entero(consulta, "protocolo", 777)
                 base = (consulta.get("base") or
                         [instancias.ajustes.get("jugador", "Jugador")])[0]
                 self._json(estado.nombre_libre(direccion, base, protocolo))
+                return
+
+            if ruta == "/api/musica/buscar":
+                consulta_txt = (consulta.get("q") or [""])[0]
+                limite = _entero(consulta, "limite", 12)
+                refrescar = (consulta.get("refrescar") or ["0"])[0] in ("1", "true", "si")
+                canciones = musica.buscar(DATOS, consulta_txt, limite, refrescar)
+                self._json({"ok": True, "canciones": canciones})
+                return
+
+            if ruta == "/api/musica/resolver":
+                ident_video = (consulta.get("id") or [""])[0]
+                url_video = (consulta.get("url") or [""])[0]
+                refrescar = (consulta.get("refrescar") or ["0"])[0] in ("1", "true", "si")
+                self._json({"ok": True, **musica.resolver(DATOS, ident_video, url_video, refrescar)})
+                return
+
+            if ruta == "/api/musica/listas":
+                self._json({"ok": True, **musica.listas(DATOS)})
+                return
+
+            if ruta == "/api/musica/sugerencias":
+                ident_video = (consulta.get("id") or [""])[0]
+                limite = _entero(consulta, "limite", 10)
+                evitar_raw = (consulta.get("evitar") or [""])[0]
+                evitar = [x.strip() for x in evitar_raw.split(",") if x.strip()]
+                refrescar = (consulta.get("refrescar") or ["0"])[0] in ("1", "true", "si")
+                sugeridas = musica.sugerencias(DATOS, ident_video, evitar, limite, refrescar)
+                self._json({"ok": True, "canciones": sugeridas})
+                return
+
+            if ruta == "/api/spotify/resolver":
+                consulta_sp = (consulta.get("q") or [""])[0]
+                refrescar = (consulta.get("refrescar") or ["0"])[0] in ("1", "true", "si")
+                self._json({"ok": True, **spotify.resolver(DATOS, consulta_sp, refrescar)})
                 return
 
             if ruta == "/api/fondo":
@@ -465,23 +635,36 @@ class Manejador(BaseHTTPRequestHandler):
                 return
 
             destino = (UI / ruta.lstrip("/")).resolve()
-            if UI.resolve() in destino.parents or destino == UI.resolve():
+            if (UI.resolve() in destino.parents or destino == UI.resolve()) and not any(
+                parte.startswith(".") for parte in destino.relative_to(UI.resolve()).parts
+            ):
                 self._archivo(destino)
             else:
                 self._json({"error": "fuera de rango"}, 403)
+        except KeyError as fallo:
+            self._json({"ok": False, "motivo": f"no existe: {fallo}"}, 404)
+        except (ValueError, FileNotFoundError, PermissionError) as fallo:
+            self._json({"ok": False, "motivo": str(fallo)}, 400)
         except Exception as fallo:  # noqa: BLE001
+            traceback.print_exc()
             self._json({"error": f"{type(fallo).__name__}: {fallo}"}, 500)
 
     # ------------------------------------------------------------------ POST
     def _subir_mundo(self, consulta: dict) -> None:
         """Recibe el .zip tal cual desde el navegador y lo importa."""
-        largo = int(self.headers.get("Content-Length") or 0)
-        if not largo:
+        try:
+            largo = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError) as fallo:
+            raise ValueError("Content-Length invalido") from fallo
+        if largo <= 0:
             self._json({"ok": False, "motivo": "archivo vacio"}, 400)
             return
         if largo > 1024 * 1024 * 1024:
             self._json({"ok": False, "motivo": "el archivo pasa de 1 GB"}, 413)
             return
+
+        ident = str((consulta.get("instancia") or [""])[0])
+        instancias.obtener(ident)
 
         carpeta = DATOS / "cache"
         carpeta.mkdir(parents=True, exist_ok=True)
@@ -498,9 +681,48 @@ class Manejador(BaseHTTPRequestHandler):
             if restante:
                 raise ValueError("la subida quedo incompleta")
 
-            ident = str((consulta.get("instancia") or [""])[0])
             mundo = mundos.importar(instancias.juego(ident), temporal)
             self._json({"ok": True, "mundo": mundo})
+        finally:
+            temporal.unlink(missing_ok=True)
+
+    def _subir_shader(self, consulta: dict) -> None:
+        """Recibe un .zip de shader tal cual desde el navegador y lo importa."""
+        try:
+            largo = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError) as fallo:
+            raise ValueError("Content-Length invalido") from fallo
+        if largo <= 0:
+            self._json({"ok": False, "motivo": "archivo vacio"}, 400)
+            return
+        if largo > shaders.LIMITE_ZIP:
+            self._json({"ok": False, "motivo": "el shader pasa de 256 MB"}, 413)
+            return
+
+        ident = str((consulta.get("instancia") or [""])[0])
+        instancias.obtener(ident)
+        nombre = str((consulta.get("nombre") or [""])[0])
+        activar = (consulta.get("activar") or ["1"])[0] not in ("0", "false", "no")
+
+        carpeta = DATOS / "cache"
+        carpeta.mkdir(parents=True, exist_ok=True)
+        temporal = carpeta / f"shader-{time.time_ns()}.zip"
+        try:
+            with open(temporal, "wb") as salida:
+                restante = largo
+                while restante > 0:
+                    trozo = self.rfile.read(min(1 << 20, restante))
+                    if not trozo:
+                        break
+                    salida.write(trozo)
+                    restante -= len(trozo)
+            if restante:
+                raise ValueError("la subida quedo incompleta")
+
+            juego = instancias.juego(ident)
+            resultado = shaders.importar(juego, temporal, nombre=nombre, activar_ahora=activar)
+            instancias.ajustar(ident, {"shaders": bool(resultado.get("activado"))})
+            self._json({"ok": True, **resultado, **shaders.leer(juego)})
         finally:
             temporal.unlink(missing_ok=True)
 
@@ -508,13 +730,21 @@ class Manejador(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         consulta = parse_qs(url.query)
 
-        if not self._autorizado(consulta):
+        if not self._origen_valido():
+            self._descartar_cuerpo_corto()
+            self._json({"ok": False, "motivo": "origen no permitido"}, 403)
+            return
+        if not self._autorizado(consulta, permitir_query=False):
             self._sin_clave()
             return
 
-        if url.path == "/api/mundos/subir":
+        if url.path == "/api/shaders/importar":
             try:
-                self._subir_mundo(consulta)
+                self._subir_shader(consulta)
+            except KeyError as fallo:
+                self._json({"ok": False, "motivo": f"no existe: {fallo}"}, 404)
+            except shaders.FalloShaders as fallo:
+                self._json({"ok": False, "motivo": str(fallo)}, 400)
             except (ValueError, FileNotFoundError, PermissionError) as fallo:
                 self._json({"ok": False, "motivo": str(fallo)}, 400)
             except Exception as fallo:  # noqa: BLE001
@@ -522,7 +752,23 @@ class Manejador(BaseHTTPRequestHandler):
                 self._json({"ok": False, "motivo": f"{type(fallo).__name__}: {fallo}"}, 500)
             return
 
-        cuerpo = self._cuerpo()
+        if url.path == "/api/mundos/subir":
+            try:
+                self._subir_mundo(consulta)
+            except KeyError as fallo:
+                self._json({"ok": False, "motivo": f"no existe: {fallo}"}, 404)
+            except (ValueError, FileNotFoundError, PermissionError) as fallo:
+                self._json({"ok": False, "motivo": str(fallo)}, 400)
+            except Exception as fallo:  # noqa: BLE001
+                traceback.print_exc()
+                self._json({"ok": False, "motivo": f"{type(fallo).__name__}: {fallo}"}, 500)
+            return
+
+        try:
+            cuerpo = self._cuerpo()
+        except ValueError as fallo:
+            self._json({"ok": False, "motivo": str(fallo)}, 400)
+            return
 
         try:
             respuesta = self._post(url.path, cuerpo)
@@ -539,7 +785,7 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta == "/api/jugar":
             ident = str(cuerpo.get("instancia", ""))
             instancias.obtener(ident)
-            if procesos.estado(ident).get("corriendo"):
+            if not procesos.reservar(ident):
                 return {"ok": False, "motivo": "ya esta corriendo"}
             _fase(ident, "preparando", "")
             threading.Thread(target=_arrancar, args=(ident,), daemon=True).start()
@@ -550,9 +796,52 @@ class Manejador(BaseHTTPRequestHandler):
             return {"ok": procesos.matar(ident)}
 
         if ruta == "/api/instancias/crear":
-            nueva = instancias.crear(str(cuerpo.get("nombre", "Instancia")),
-                                     str(cuerpo.get("version", "")))
-            return {"ok": True, "instancia": _con_java(nueva)}
+            nombre = str(cuerpo.get("nombre", "Instancia"))
+            cargador = str(cuerpo.get("cargador", "vanilla") or "vanilla").strip().lower()
+            cargador_version = str(cuerpo.get("cargador_version", "") or "").strip()
+            mc = str(cuerpo.get("mc", "") or cuerpo.get("version", "")).strip()
+            if not mc:
+                raise ValueError("falta la version de Minecraft")
+            if not catalogo.existe(DATOS, mc):
+                raise ValueError(f"version de Minecraft desconocida: {mc}")
+            if cargador in ("", "vanilla"):
+                cargador, cargador_version = "vanilla", ""
+                version_final = mc
+            else:
+                if cargador not in ("forge", "neoforge", "fabric", "quilt"):
+                    raise ValueError(f"cargador desconocido: {cargador}")
+                if not cargador_version:
+                    raise ValueError("falta la version del cargador")
+                version_final = cargadores.ident(mc, cargador, cargador_version)
+            nueva = instancias.crear(
+                nombre, version_final, cargador=cargador,
+                cargador_version=cargador_version, mc=mc,
+                nota=str(cuerpo.get("nota", "") or ""),
+                ram=cuerpo.get("ram", 6144),
+                ancho=cuerpo.get("ancho", 1280),
+                alto=cuerpo.get("alto", 720),
+            )
+            clave = f"cargador-{nueva['id']}"
+            if cargador != "vanilla":
+                _instalar_cargador_en_fondo(nueva["id"], mc, cargador, cargador_version)
+            else:
+                _fase(clave, "listo", mc)
+            return {"ok": True, "instancia": _con_java(nueva), "instalacion": clave}
+
+        if ruta == "/api/instancias/cargador":
+            ident = str(cuerpo.get("id", ""))
+            instancia = instancias.obtener(ident)
+            cargador = str(instancia.get("cargador") or "vanilla").lower()
+            clave = f"cargador-{ident}"
+            if cargador in ("", "vanilla"):
+                _fase(clave, "listo", instancia.get("mc") or instancia.get("version", ""))
+                return {"ok": True, "instalacion": clave, "listo": True}
+            if not instancia.get("cargador_version"):
+                raise ValueError("la instancia no tiene version de cargador")
+            if _reservar_fase(clave, ("instalando",), "instalando", "iniciando"):
+                _instalar_cargador_en_fondo(ident, _mc_de(instancia), cargador,
+                                            instancia["cargador_version"])
+            return {"ok": True, "instalacion": clave}
 
         if ruta == "/api/instancias/ajustar":
             ident = str(cuerpo.get("id", ""))
@@ -581,7 +870,7 @@ class Manejador(BaseHTTPRequestHandler):
                 return {"ok": False,
                         "motivo": f"esta instancia no usa {esperado}"}
             clave = f"paquete-{ident}"
-            if (fases.get(clave) or {}).get("fase") == "instalando":
+            if not _reservar_fase(clave, ("instalando",), "instalando", "iniciando"):
                 return {"ok": False, "motivo": "el paquete ya se está instalando"}
 
             def trabajo() -> None:
@@ -595,22 +884,32 @@ class Manejador(BaseHTTPRequestHandler):
                     traceback.print_exc()
                     _fase(clave, "error", f"{type(fallo).__name__}: {fallo}")
 
-            _fase(clave, "instalando", "iniciando")
             threading.Thread(target=trabajo, daemon=True).start()
             return {"ok": True, "instancia": ident}
 
         if ruta == "/api/java/instalar":
-            mayor = int(cuerpo.get("mayor", 21))
+            try:
+                mayor = int(cuerpo.get("mayor", 21))
+            except (TypeError, ValueError) as fallo:
+                raise ValueError("version de Java invalida") from fallo
+            if mayor < 8 or mayor > 30:
+                raise ValueError("solo se puede instalar Java entre 8 y 30")
+            clave = f"java-{mayor}"
+            if not _reservar_fase(clave, ("bajando",), "bajando", f"Java {mayor} · 0%"):
+                return {"ok": False, "motivo": f"Java {mayor} ya se está descargando"}
 
             def trabajo() -> None:
                 try:
-                    resultado = java.instalar(DATOS, mayor)
-                    _fase(f"java-{mayor}", "listo", resultado["ruta"])
+                    def avance(leido: int, total: int) -> None:
+                        porcentaje = int(leido * 100 / total) if total else 0
+                        _fase(clave, "bajando", f"Java {mayor} · {porcentaje}%")
+
+                    resultado = java.instalar(DATOS, mayor, progreso=avance)
+                    _fase(clave, "listo", resultado["ruta"])
                 except Exception as fallo:  # noqa: BLE001
                     traceback.print_exc()
-                    _fase(f"java-{mayor}", "error", str(fallo))
+                    _fase(clave, "error", f"{type(fallo).__name__}: {fallo}")
 
-            _fase(f"java-{mayor}", "bajando", f"Java {mayor}")
             threading.Thread(target=trabajo, daemon=True).start()
             return {"ok": True, "mayor": mayor}
 
@@ -648,6 +947,7 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta.startswith("/api/mundos/"):
             accion = ruta.rsplit("/", 1)[-1]
             ident = str(cuerpo.get("instancia", ""))
+            instancias.obtener(ident)
             juego = instancias.juego(ident)
 
             if accion == "respaldar":
@@ -663,17 +963,92 @@ class Manejador(BaseHTTPRequestHandler):
                 return {"ok": True}
 
             if accion == "abrir":
-                _abrir(juego / "saves" / str(cuerpo.get("carpeta", "")))
+                _abrir(mundos.ruta_mundo(juego, str(cuerpo.get("carpeta", ""))))
                 return {"ok": True}
 
         if ruta == "/api/servidores/agregar":
-            juego = instancias.juego(str(cuerpo.get("instancia", "")))
+            ident = str(cuerpo.get("instancia", ""))
+            instancias.obtener(ident)
+            juego = instancias.juego(ident)
             return {"ok": True, "servidor": servidores.agregar(
                 juego, str(cuerpo.get("nombre", "")), str(cuerpo.get("ip", "")))}
 
         if ruta == "/api/servidores/borrar":
-            juego = instancias.juego(str(cuerpo.get("instancia", "")))
+            ident = str(cuerpo.get("instancia", ""))
+            instancias.obtener(ident)
+            juego = instancias.juego(ident)
             return {"ok": servidores.borrar(juego, str(cuerpo.get("ip", "")))}
+
+        if ruta == "/api/musica/listas":
+            guardado = musica.guardar_listas(DATOS, {
+                "favoritos": cuerpo.get("favoritos"),
+                "listas": cuerpo.get("listas"),
+            })
+            return {"ok": True, **guardado}
+
+        if ruta == "/api/musica/importar":
+            url_lista = str(cuerpo.get("url") or "").strip()
+            destino = str(cuerpo.get("destino") or "lista").strip().lower()
+            nombre_custom = str(cuerpo.get("nombre") or "").strip()[:60]
+            try:
+                limite = int(cuerpo.get("limite") or 100)
+            except (TypeError, ValueError):
+                limite = 100
+            importada = musica.importar_playlist(DATOS, url_lista, limite)
+            actual = musica.listas(DATOS)
+            favoritos = list(actual["favoritos"])
+            listas_guardadas = list(actual["listas"])
+            agregadas = 0
+            if destino == "favoritos":
+                ids = {c["id"] for c in favoritos}
+                nuevas = []
+                for c in importada["canciones"]:
+                    if c["id"] not in ids:
+                        ids.add(c["id"])
+                        nuevas.append(c)
+                favoritos = nuevas + favoritos
+                agregadas = len(nuevas)
+                nombre_final = "Favoritos"
+            else:
+                nombre_final = nombre_custom or importada["titulo"]
+                existente = next(
+                    (l for l in listas_guardadas if l["nombre"].lower() == nombre_final.lower()),
+                    None,
+                )
+                if existente is None:
+                    listas_guardadas.append({"nombre": nombre_final, "canciones": importada["canciones"]})
+                    agregadas = len(importada["canciones"])
+                else:
+                    ids = {c["id"] for c in existente["canciones"]}
+                    for c in importada["canciones"]:
+                        if c["id"] not in ids:
+                            ids.add(c["id"])
+                            existente["canciones"].append(c)
+                            agregadas += 1
+                    nombre_final = existente["nombre"]
+            guardado = musica.guardar_listas(DATOS, {
+                "favoritos": favoritos,
+                "listas": listas_guardadas,
+            })
+            return {
+                "ok": True,
+                "titulo": nombre_final,
+                "origen": importada["titulo"],
+                "destino": destino,
+                "agregadas": agregadas,
+                "total": importada["total"],
+                **guardado,
+            }
+
+        if ruta == "/api/spotify/audio":
+            pistas = cuerpo.get("pistas")
+            if not isinstance(pistas, list) or not pistas:
+                raise ValueError("faltan las pistas de Spotify")
+            try:
+                limite = int(cuerpo.get("limite") or 12)
+            except (TypeError, ValueError):
+                limite = 12
+            return {"ok": True, **spotify.resolver_audio(DATOS, pistas, limite)}
 
         if ruta == "/api/fondo/elegir":
             elegido = fondo.elegir_con_dialogo()
@@ -691,6 +1066,7 @@ class Manejador(BaseHTTPRequestHandler):
 
         if ruta == "/api/abrir":
             ident = str(cuerpo.get("instancia", ""))
+            instancias.obtener(ident)
             que = str(cuerpo.get("que", "juego"))
             base = instancias.juego(ident)
             if que == "mundos":
@@ -707,25 +1083,36 @@ class Manejador(BaseHTTPRequestHandler):
 def main() -> int:
     global TOKEN
 
-    ap = argparse.ArgumentParser(description="Servidor local de FocusCraft")
+    ap = argparse.ArgumentParser(description="Servidor local de Vespera")
     ap.add_argument("--puerto", type=int, default=8765)
     ap.add_argument("--host", default="127.0.0.1",
                     help="interfaz donde escuchar; 0.0.0.0 para la red local")
     ap.add_argument("--token", default="",
                     help="clave para la red local; si falta se usa o crea datos/token-telefono.txt")
+    ap.add_argument("--puerto-archivo", default="",
+                    help="archivo donde escribir el puerto real (para la ventana de escritorio)")
     args = ap.parse_args()
 
     UI.mkdir(exist_ok=True)
     DATOS.mkdir(exist_ok=True)
     TOKEN = remoto.preparar_token(DATOS, args.host, args.token,
-                                  os.environ.get("FOCUSCRAFT_TOKEN", ""))
+                                  os.environ.get("VESPERA_TOKEN", ""))
     try:
         servidor = ThreadingHTTPServer((args.host, args.puerto), Manejador)
     except OSError as fallo:
         print(f"no pude abrir {args.host}:{args.puerto}: {fallo}", flush=True)
         return 1
     puerto = servidor.server_address[1]
-    print(f"FocusCraft en http://127.0.0.1:{puerto}", flush=True)
+    if args.puerto_archivo:
+        try:
+            archivo_puerto = Path(args.puerto_archivo)
+            archivo_puerto.parent.mkdir(parents=True, exist_ok=True)
+            temporal = archivo_puerto.with_name(archivo_puerto.name + ".tmp")
+            temporal.write_text(str(puerto), encoding="utf-8")
+            temporal.replace(archivo_puerto)
+        except OSError:
+            pass
+    print(f"Vespera en http://127.0.0.1:{puerto}", flush=True)
     enlace = remoto.direccion_telefono(args.host, puerto, TOKEN)
     if enlace:
         print(f"Telefono: {enlace}", flush=True)

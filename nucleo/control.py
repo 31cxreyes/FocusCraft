@@ -36,6 +36,7 @@ CREACION_AGENTE = (
 )
 
 _cerrojo = threading.Lock()
+_cache_cerrojo = threading.Lock()
 _proceso: subprocess.Popen | None = None
 _iniciado: float | None = None
 _apagando_desde: float | None = None
@@ -98,8 +99,9 @@ GUION_JAVA_SERVIDOR = (
 def _buscar_externo(forzar: bool = False) -> dict | None:
     """PIDs y hora de arranque de los java del dedicado, si no los prendimos nosotros."""
     ahora = time.time()
-    if not forzar and ahora - _externo_cache["cuando"] < CACHE_EXTERNO:
-        return _externo_cache["valor"]
+    with _cache_cerrojo:
+        if not forzar and ahora - _externo_cache["cuando"] < CACHE_EXTERNO:
+            return _externo_cache["valor"]
     valor = None
     if os.name == "nt":
         try:
@@ -124,8 +126,9 @@ def _buscar_externo(forzar: bool = False) -> dict | None:
                 }
         except (OSError, subprocess.SubprocessError):
             valor = None
-    _externo_cache["cuando"] = ahora
-    _externo_cache["valor"] = valor
+    with _cache_cerrojo:
+        _externo_cache["cuando"] = ahora
+        _externo_cache["valor"] = valor
     return valor
 
 
@@ -255,8 +258,9 @@ def _matar_agente() -> bool:
         pass
     for _ in range(40):
         if not salud.agente_corriendo():
-            _agente_cache["cuando"] = 0.0
-            _agente_cache["valor"] = False
+            with _cache_cerrojo:
+                _agente_cache["cuando"] = 0.0
+                _agente_cache["valor"] = False
             return True
         time.sleep(0.25)
     return False
@@ -265,10 +269,14 @@ def _matar_agente() -> bool:
 def _agente_vivo(forzar: bool = False) -> bool:
     """Mira si playitd corre, con cache corta para no lanzar tasklist cada 2 s."""
     ahora = time.time()
-    if forzar or ahora - _agente_cache["cuando"] >= 4.0:
+    with _cache_cerrojo:
+        if not forzar and ahora - _agente_cache["cuando"] < 4.0:
+            return bool(_agente_cache["valor"])
+    vivo = salud.agente_corriendo()
+    with _cache_cerrojo:
         _agente_cache["cuando"] = ahora
-        _agente_cache["valor"] = salud.agente_corriendo()
-    return bool(_agente_cache["valor"])
+        _agente_cache["valor"] = vivo
+    return bool(vivo)
 
 
 def agente(datos: Path, reiniciar: bool = False) -> dict:
@@ -300,8 +308,9 @@ def agente(datos: Path, reiniciar: bool = False) -> dict:
     except OSError as fallo:
         return {"ok": False, "motivo": str(fallo)}
 
-    _agente_cache["cuando"] = 0.0
-    _agente_cache["valor"] = False
+    with _cache_cerrojo:
+        _agente_cache["cuando"] = 0.0
+        _agente_cache["valor"] = False
     return {"ok": True, "accion": "arrancando"}
 
 
@@ -459,7 +468,9 @@ def iniciar(datos: Path, _interno: bool = False, _tunel: bool = True) -> dict:
         _iniciado = time.time()
         _apagando_desde = None
         _reinicio_error = ""
-        _externo_cache["cuando"] = 0.0
+        _externo_cache_limpiar()
+        _marcar_deseado(datos, True)
+        _asegurar_vigilante(datos)
         return {"ok": True, "accion": "arrancando", "pid": proceso.pid,
                 "tunel": tunel}
 
@@ -468,6 +479,7 @@ def detener(datos: Path, forzar: bool = False) -> dict:
     datos = Path(datos)
     global _apagando_desde, _reinicio_error
     externo = None
+    _marcar_deseado(datos, False)
 
     with _cerrojo:
         _recolectar()
@@ -484,11 +496,23 @@ def detener(datos: Path, forzar: bool = False) -> dict:
                 return {"ok": False, "motivo": f"no pude mandar stop: {fallo}"}
             _apagando_desde = time.time()
             _reinicio_error = ""
+            try:
+                threading.Thread(target=_apagar_agente_al_terminar,
+                                 args=(datos, _proceso), daemon=True,
+                                 name="apagado-tunel").start()
+            except RuntimeError:
+                pass
             return {"ok": True, "accion": "deteniendo", "propio": True}
 
         externo = _buscar_externo(forzar=True)
         if externo is None:
             if not latidos.latido(DIRECCION, limite=1.2).get("online"):
+                try:
+                    threading.Thread(target=_soltar_agente_si_apagado,
+                                     args=(datos,), daemon=True,
+                                     name="apagado-tunel").start()
+                except RuntimeError:
+                    pass
                 return {"ok": True, "accion": "ya-apagado"}
             return {"ok": False, "motivo": "el servidor responde pero no encuentro el proceso"}
 
@@ -499,9 +523,15 @@ def detener(datos: Path, forzar: bool = False) -> dict:
             if fallaron:
                 return {"ok": False, "externo": True, "pid": fallaron[0],
                         "motivo": "no pude terminar el proceso"}
-            _externo_cache["cuando"] = 0.0
+            _externo_cache_limpiar()
             _apagando_desde = time.time()
             _reinicio_error = ""
+            try:
+                threading.Thread(target=_soltar_agente_si_apagado,
+                                 args=(datos,), daemon=True,
+                                 name="apagado-tunel").start()
+            except RuntimeError:
+                pass
             return {"ok": True, "accion": "deteniendo", "forzado": True}
 
         if _apagando_desde is not None:
@@ -522,8 +552,15 @@ def detener(datos: Path, forzar: bool = False) -> dict:
         return {"ok": False, "externo": True, "pid": pid,
                 "motivo": parada.get("motivo") or "no pude apagar el servidor guardando"}
     with _cerrojo:
-        _externo_cache["cuando"] = 0.0
+        _externo_cache_limpiar()
+    _soltar_agente_si_apagado(datos)
     return {"ok": True, "accion": "deteniendo", "propio": False, "externo": True}
+
+
+def _externo_cache_limpiar() -> None:
+    with _cache_cerrojo:
+        _externo_cache["cuando"] = 0.0
+        _externo_cache["valor"] = None
 
 
 def _lista_pids(valor) -> list[int]:
@@ -582,6 +619,75 @@ def _pids_servidor_restantes() -> list[int]:
     if not externo:
         return []
     return _lista_pids(externo.get("pids") or externo.get("pid"))
+
+
+def _archivo_deseado(datos: Path) -> Path:
+    return Path(datos) / "watchdog" / "deseado.txt"
+
+
+def _watchdog_presente(datos: Path) -> bool:
+    ruta = Path(datos)
+    return ruta.is_absolute() and _archivo_deseado(ruta).parent.is_dir()
+
+
+def _deseado_encendido(datos: Path) -> bool:
+    try:
+        texto = _archivo_deseado(datos).read_text(encoding="utf-8").strip().lower()
+    except OSError:
+        return False
+    return texto in ("on", "1", "true", "si", "encendido")
+
+
+def _marcar_deseado(datos: Path, encendido: bool) -> None:
+    if not _watchdog_presente(datos):
+        return
+    ruta = _archivo_deseado(datos)
+    try:
+        ruta.write_text("on\n" if encendido else "off\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _asegurar_vigilante(datos: Path) -> None:
+    """Levanta el bucle del vigilante solo cuando el panel encendio el servidor."""
+    if not _watchdog_presente(datos):
+        return
+    guion = Path(datos) / "watchdog" / "vigilante.py"
+    if not guion.is_file():
+        return
+    exe = Path(sys.executable)
+    pyw = exe.with_name("pythonw.exe")
+    interprete = str(pyw) if pyw.is_file() else _python_consola()
+    try:
+        subprocess.Popen(
+            [interprete, str(guion), "--ensure"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=CREACION_AGENTE, close_fds=True,
+        )
+    except OSError:
+        pass
+
+
+def _soltar_agente_si_apagado(datos: Path) -> None:
+    """Cierra playitd cuando el servidor quedo apagado desde el panel."""
+    if not _watchdog_presente(datos):
+        return
+    with _cerrojo:
+        if _reiniciando_desde is not None or _deseado_encendido(datos):
+            return
+    _matar_agente()
+
+
+def _apagar_agente_al_terminar(datos: Path, proceso) -> None:
+    if not _watchdog_presente(datos):
+        return
+    fin = time.time() + ESPERA_APAGADO
+    while _vivo(proceso) and time.time() < fin:
+        time.sleep(0.4)
+    if _vivo(proceso):
+        return
+    _soltar_agente_si_apagado(datos)
 
 
 def _reiniciar_en_hilo(datos: Path, marca: Path | None = None,

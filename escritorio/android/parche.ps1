@@ -4,7 +4,7 @@ $ErrorActionPreference = "Stop"
 
 $raiz = Split-Path -Parent $PSScriptRoot
 $gen = Join-Path $raiz "gen\android\app\src\main"
-$java = Join-Path $gen "java\cl\focuscode\focuscraft\MainActivity.kt"
+$java = Join-Path $gen "java\cl\vespera\launcher\MainActivity.kt"
 $manifest = Join-Path $gen "AndroidManifest.xml"
 $gradle = Join-Path $raiz "gen\android\app\build.gradle.kts"
 

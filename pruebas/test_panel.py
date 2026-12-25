@@ -28,7 +28,7 @@ def latido(online=False, jugadores=0, maximo=0, ms=0):
         "maximo": maximo,
         "ms": ms,
         "version": "1.20.1" if online else "",
-        "descripcion": "FocusCraft - Create 1.20.1" if online else "",
+        "descripcion": "Vespera - Create 1.20.1" if online else "",
     }
 
 
@@ -352,6 +352,129 @@ class PausaWatchdog(unittest.TestCase):
             control._reiniciar_en_hilo(self.datos, ruta, "token-viejo")
         self.assertTrue(ruta.exists())
         self.assertEqual(ruta.read_text(encoding="utf-8"), "ajeno")
+
+
+class EstadoDeseado(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.datos = Path(self.tmp.name).resolve()
+        self.watchdog = self.datos / "watchdog"
+        self.watchdog.mkdir(parents=True)
+        with control._cerrojo:
+            control._reiniciando_desde = None
+
+    def tearDown(self):
+        with control._cerrojo:
+            control._reiniciando_desde = None
+        self.tmp.cleanup()
+
+    def test_watchdog_presente_exige_absoluta_y_carpeta(self):
+        self.assertTrue(control._watchdog_presente(self.datos))
+        self.assertFalse(control._watchdog_presente(Path("datos")))
+        self.assertFalse(control._watchdog_presente(self.datos / "fantasma"))
+
+    def test_marcar_deseado_escribe_on_y_off(self):
+        ruta = self.watchdog / "deseado.txt"
+        control._marcar_deseado(self.datos, True)
+        self.assertEqual(ruta.read_text(encoding="utf-8"), "on\n")
+        control._marcar_deseado(self.datos, False)
+        self.assertEqual(ruta.read_text(encoding="utf-8"), "off\n")
+
+    def test_marcar_deseado_ignora_rutas_sin_watchdog(self):
+        with mock.patch.object(Path, "write_text") as escribir:
+            control._marcar_deseado(Path("datos"), True)
+            self.assertFalse((Path("datos") / "watchdog" / "deseado.txt").is_absolute())
+            control._marcar_deseado(self.datos / "fantasma", True)
+        escribir.assert_not_called()
+        self.assertFalse((self.datos / "fantasma" / "watchdog" / "deseado.txt").exists())
+
+    def test_deseado_encendido_lee_variantes(self):
+        ruta = self.watchdog / "deseado.txt"
+        for texto in ("on", "ON\n", "1", "true", "si", "encendido"):
+            ruta.write_text(texto, encoding="utf-8")
+            self.assertTrue(control._deseado_encendido(self.datos), texto)
+        for texto in ("off\n", "", "no", "0", "false", "cualquier cosa"):
+            ruta.write_text(texto, encoding="utf-8")
+            self.assertFalse(control._deseado_encendido(self.datos), texto)
+        ruta.unlink()
+        self.assertFalse(control._deseado_encendido(self.datos))
+
+    def test_asegurar_vigilante_lanza_ensure_con_pythonw(self):
+        guion = self.watchdog / "vigilante.py"
+        guion.write_text("# guion de prueba\n", encoding="utf-8")
+        with mock.patch.object(control.subprocess, "Popen") as popen:
+            control._asegurar_vigilante(self.datos)
+        popen.assert_called_once()
+        orden = popen.call_args.args[0]
+        self.assertEqual(Path(orden[0]).name.lower(), "pythonw.exe")
+        self.assertEqual(orden[1], str(guion))
+        self.assertEqual(orden[2], "--ensure")
+        opciones = popen.call_args.kwargs
+        self.assertEqual(opciones["stdin"], control.subprocess.DEVNULL)
+        self.assertEqual(opciones["stdout"], control.subprocess.DEVNULL)
+        self.assertEqual(opciones["stderr"], control.subprocess.DEVNULL)
+        self.assertEqual(opciones["creationflags"], control.CREACION_AGENTE)
+
+    def test_asegurar_vigilante_no_lanza_si_falta_guion_o_watchdog(self):
+        with mock.patch.object(control.subprocess, "Popen") as popen:
+            control._asegurar_vigilante(self.datos)
+            control._asegurar_vigilante(Path("datos"))
+        popen.assert_not_called()
+
+    def test_asegurar_vigilante_tolera_error_de_lanzamiento(self):
+        guion = self.watchdog / "vigilante.py"
+        guion.write_text("# guion de prueba\n", encoding="utf-8")
+        with mock.patch.object(control.subprocess, "Popen", side_effect=OSError("sin permisos")):
+            control._asegurar_vigilante(self.datos)
+
+    def test_soltar_agente_solo_si_deseado_off_y_sin_reinicio(self):
+        with mock.patch.object(control, "_matar_agente") as matar:
+            control._marcar_deseado(self.datos, False)
+            control._soltar_agente_si_apagado(self.datos)
+            matar.assert_called_once_with()
+
+            matar.reset_mock()
+            control._marcar_deseado(self.datos, True)
+            control._soltar_agente_si_apagado(self.datos)
+            matar.assert_not_called()
+
+            control._marcar_deseado(self.datos, False)
+            control._reiniciando_desde = 1.0
+            control._soltar_agente_si_apagado(self.datos)
+            matar.assert_not_called()
+
+    def test_soltar_agente_ignora_sin_watchdog(self):
+        with mock.patch.object(control, "_matar_agente") as matar:
+            control._soltar_agente_si_apagado(Path("datos"))
+            control._soltar_agente_si_apagado(self.datos / "fantasma")
+        matar.assert_not_called()
+
+    def test_apagar_agente_al_terminar_suelta_cuando_muere(self):
+        proceso = mock.MagicMock()
+        with mock.patch.object(control, "_vivo", side_effect=[True, False, False]), \
+             mock.patch.object(control.time, "time", side_effect=[0.0, 1.0]), \
+             mock.patch.object(control.time, "sleep") as dormir, \
+             mock.patch.object(control, "_soltar_agente_si_apagado") as soltar:
+            control._apagar_agente_al_terminar(self.datos, proceso)
+        dormir.assert_called_once_with(0.4)
+        soltar.assert_called_once_with(self.datos)
+
+    def test_apagar_agente_al_terminar_no_suelta_si_sigue_vivo(self):
+        proceso = mock.MagicMock()
+        with mock.patch.object(control, "_vivo", side_effect=[True, True, True]), \
+             mock.patch.object(control.time, "time", side_effect=[0.0, 1.0, 100.0]), \
+             mock.patch.object(control.time, "sleep") as dormir, \
+             mock.patch.object(control, "_soltar_agente_si_apagado") as soltar:
+            control._apagar_agente_al_terminar(self.datos, proceso)
+        dormir.assert_called_once_with(0.4)
+        soltar.assert_not_called()
+
+    def test_apagar_agente_al_terminar_ignora_sin_watchdog(self):
+        with mock.patch.object(control, "_vivo") as vivo, \
+             mock.patch.object(control, "_soltar_agente_si_apagado") as soltar:
+            control._apagar_agente_al_terminar(Path("datos"), mock.MagicMock())
+        vivo.assert_not_called()
+        soltar.assert_not_called()
 
 
 class Acciones(unittest.TestCase):

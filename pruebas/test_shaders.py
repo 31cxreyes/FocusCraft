@@ -74,5 +74,64 @@ class Interruptor(unittest.TestCase):
         self.assertIn("instalado", shaders.resumen(self.juego))
 
 
+class Importar(unittest.TestCase):
+    def setUp(self):
+        import zipfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.juego = Path(self.tmp.name) / "juego"
+        self.juego.mkdir(parents=True)
+        shaders.carpeta(self.juego)
+        self.zip = Path(self.tmp.name) / "Mi Pack.zip"
+        with zipfile.ZipFile(self.zip, "w") as z:
+            z.writestr("MiPack/shaders/gbuffers_terrain.fsh", "void main(){}")
+            z.writestr("MiPack/shaders/block.properties", "block.1=minecraft:stone")
+            z.writestr("MiPack/fancy.txt", "hola")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_importa_y_activa(self):
+        estado = shaders.importar(self.juego, self.zip)
+        self.assertEqual(estado["pack"], "Mi Pack.zip")
+        self.assertTrue(estado["activado"])
+        self.assertTrue((shaders.carpeta(self.juego) / "Mi Pack.zip").is_file())
+        leido = shaders.leer(self.juego)
+        self.assertTrue(leido["activo"])
+        self.assertEqual(leido["pack"], "Mi Pack.zip")
+
+    def test_no_duplica_nombre(self):
+        shaders.importar(self.juego, self.zip)
+        segundo = shaders.importar(self.juego, self.zip)
+        self.assertEqual(segundo["pack"], "Mi Pack-2.zip")
+
+    def test_rechaza_zip_sin_shaders(self):
+        import zipfile
+        otro = Path(self.tmp.name) / "otro.zip"
+        with zipfile.ZipFile(otro, "w") as z:
+            z.writestr("leeme.txt", "nada")
+        with self.assertRaises(shaders.FalloShaders):
+            shaders.importar(self.juego, otro)
+        self.assertEqual(shaders.packs(self.juego), [])
+
+    def test_rechaza_zip_invalido(self):
+        falso = Path(self.tmp.name) / "falso.zip"
+        falso.write_bytes(b"no soy un zip")
+        with self.assertRaises(shaders.FalloShaders):
+            shaders.importar(self.juego, falso)
+
+    def test_rechaza_rutas_peligrosas(self):
+        import zipfile
+        malo = Path(self.tmp.name) / "malo.zip"
+        with zipfile.ZipFile(malo, "w") as z:
+            z.writestr("shaders/../../evil.fsh", "x")
+        with self.assertRaises(shaders.FalloShaders):
+            shaders.importar(self.juego, malo)
+
+    def test_sin_activar(self):
+        estado = shaders.importar(self.juego, self.zip, activar_ahora=False)
+        self.assertFalse(estado["activado"])
+        self.assertIn("Mi Pack.zip", estado["disponibles"])
+
+
 if __name__ == "__main__":
     unittest.main()

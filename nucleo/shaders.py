@@ -51,7 +51,7 @@ def _escribir_props(ruta: Path, props: dict[str, str]) -> None:
     ruta.parent.mkdir(parents=True, exist_ok=True)
     lineas = [
         "#This file stores configuration options for Iris, such as the currently active shaderpack",
-        f"#FocusCraft {TITULO}",
+        f"#Vespera {TITULO}",
     ]
     for clave in sorted(props):
         lineas.append(f"{clave}={props[clave]}")
@@ -112,6 +112,121 @@ def activar(juego: Path, activo: bool) -> dict:
     props.setdefault("enableShaders", "true")
     _escribir_props(ruta, props)
     return leer(Path(juego))
+
+
+def activar_pack(juego: Path, nombre: str) -> dict:
+    """Prende un pack concreto de los que ya estan en shaderpacks/."""
+    juego = Path(juego)
+    nombre = Path(str(nombre)).name
+    if nombre not in packs(juego):
+        raise FalloShaders(f"el pack {nombre} no esta instalado")
+    ruta = _config(juego)
+    props = _leer_props(ruta)
+    props["shaderPack"] = nombre
+    props.setdefault("enableShaders", "true")
+    _escribir_props(ruta, props)
+    return leer(juego)
+
+
+# ------------------------------------------------------------------ importar
+LIMITE_ZIP = 256 * 1024 * 1024
+LIMITE_DESCOMPRIMIDO = 1024 * 1024 * 1024
+_RAIZ_PROHIBIDA = set("<>:\"/\\|?*")
+
+
+def _nombre_pack(original: str) -> str:
+    """Nombre de archivo seguro terminado en .zip a partir del nombre recibido."""
+    base = Path(str(original or "shader")).name
+    if base.lower().endswith(".zip"):
+        base = base[:-4]
+    limpio = "".join("_" if (c in _RAIZ_PROHIBIDA or ord(c) < 32) else c for c in base).strip(" .")
+    limpio = re.sub(r"\s+", " ", limpio)[:80]
+    return f"{limpio or 'shader'}.zip"
+
+
+def _validar_pack(z, ruta: Path) -> str:
+    """Recorre el zip sin extraer nada y confirma que es un pack de shaders."""
+    nombres = [n.replace("\\", "/") for n in z.namelist()]
+    if not nombres:
+        raise FalloShaders("el zip esta vacio")
+    tiene_shaders = False
+    tiene_fsh = False
+    total = 0
+    for info in z.infolist():
+        nombre = info.filename.replace("\\", "/")
+        if nombre.startswith("/") or ".." in nombre.split("/") or Path(nombre).drive:
+            raise FalloShaders("el zip tiene rutas peligrosas")
+        total += max(0, info.file_size)
+        if total > LIMITE_DESCOMPRIMIDO:
+            raise FalloShaders("el shader descomprimido pasa de 1 GB")
+        if info.is_dir():
+            continue
+        partes = [p for p in nombre.split("/") if p]
+        if "shaders" in partes[:-1]:
+            tiene_shaders = True
+        if nombre.lower().endswith(".fsh"):
+            tiene_fsh = True
+    if not tiene_shaders and not tiene_fsh:
+        raise FalloShaders("el zip no parece un shader (falta la carpeta shaders/)")
+    # nombre sugerido: la carpeta que envuelve a shaders/ si existe
+    for nombre in nombres:
+        partes = [p for p in nombre.split("/") if p]
+        if "shaders" in partes[:-1]:
+            i = partes.index("shaders")
+            if i > 0:
+                return partes[0]
+    return ruta.stem
+
+
+def importar(juego: Path, archivo_zip: Path, nombre: str = "", activar_ahora: bool = True) -> dict:
+    """Importa un .zip de shader a shaderpacks/ y opcionalmente lo prende."""
+    import shutil
+    import zipfile
+
+    juego = Path(juego)
+    archivo_zip = Path(archivo_zip)
+    if not archivo_zip.is_file():
+        raise FalloShaders("no se recibio el archivo")
+    tamano = archivo_zip.stat().st_size
+    if tamano <= 0:
+        raise FalloShaders("el archivo esta vacio")
+    if tamano > LIMITE_ZIP:
+        raise FalloShaders("el shader pasa de 256 MB")
+    try:
+        with zipfile.ZipFile(archivo_zip) as z:
+            malo = z.testzip()
+            if malo is not None:
+                raise FalloShaders(f"el zip esta dañado ({malo})")
+            nombre_zip = _nombre_pack(nombre or archivo_zip.name)
+            _validar_pack(z, archivo_zip)
+    except zipfile.BadZipFile as fallo:
+        raise FalloShaders("el archivo no es un zip valido") from fallo
+
+    destino_dir = carpeta(juego)
+    destino = destino_dir / nombre_zip
+    contador = 2
+    while destino.exists():
+        destino = destino_dir / f"{Path(nombre_zip).stem}-{contador}.zip"
+        contador += 1
+    try:
+        shutil.copyfile(archivo_zip, destino)
+    except OSError as fallo:
+        raise FalloShaders(f"no se pudo guardar el shader: {fallo}") from fallo
+
+    final = destino.name
+    activado = False
+    if activar_ahora:
+        try:
+            activar_pack(juego, final)
+            activado = True
+        except FalloShaders:
+            activado = False
+    return {
+        "pack": final,
+        "activado": activado,
+        "disponibles": packs(juego),
+        "resumen": resumen(juego),
+    }
 
 
 def instalar(juego: Path, decir=None) -> dict:

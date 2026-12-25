@@ -1,4 +1,4 @@
-package cl.focuscode.focuscraft
+package cl.vespera.launcher
 
 import android.content.pm.PackageManager
 import android.os.Build

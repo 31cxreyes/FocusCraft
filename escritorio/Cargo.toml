@@ -1,16 +1,16 @@
 [package]
-name = "focuscraft-escritorio"
+name = "vespera-escritorio"
 version = "0.1.0"
 edition = "2021"
-description = "Ventana nativa de FocusCraft sobre WebView2"
+description = "Ventana nativa de Vespera sobre WebView2"
 publish = false
 
 [lib]
-name = "focuscraft_escritorio_lib"
+name = "vespera_escritorio_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
-name = "focuscraft-escritorio"
+name = "vespera-escritorio"
 path = "src/main.rs"
 
 [build-dependencies]

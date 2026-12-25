@@ -15,7 +15,7 @@ from http.cookies import SimpleCookie
 from pathlib import Path
 
 ARCHIVO_TOKEN = "token-telefono.txt"
-COOKIE = "focuscraft_token"
+COOKIE = "vespera_token"
 DURACION_COOKIE = 60 * 60 * 24 * 30
 LOCALES = {"127.0.0.1", "localhost", "::1"}
 

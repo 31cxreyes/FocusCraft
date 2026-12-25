@@ -64,8 +64,8 @@ Teléfono (Tauri Android)
         |  ventana.navigate(http://IP:8765/?token=...)
         v
 servidor.py --host 0.0.0.0 --puerto 8765
-  /?token=   -> Set-Cookie focuscraft_token (HttpOnly) + 302 a /
-  /api/*     -> exige cookie, cabecera X-FocusCraft-Token o ?token=
+  /?token=   -> Set-Cookie vespera_token (HttpOnly) + 302 a /
+  /api/*     -> exige cookie, cabecera X-Vespera-Token o ?token=
         |
         v
    misma API y ui/ que usa la PC
@@ -240,6 +240,28 @@ y cualquier `*_PROXY` heredado: si WARP u otro VPN en modo proxy dejó esas
 variables apuntando a `127.0.0.1:40000` y después se desconecta, los hijos no
 quedan esperando a un proxy muerto.
 
+### Estado deseado y vigilante
+
+El autoarranque del vigilante quedó bajo un estado deseado explícito en
+`datos/watchdog/deseado.txt`:
+
+- `control.iniciar()` escribe `on` antes de lanzar el servidor y asegura el
+  bucle del vigilante con `vigilante.py --ensure`.
+- `control.detener()` escribe `off` desde el primer momento. Cuando el proceso
+  del servidor termina de verdad, `_apagar_agente_al_terminar()` llama a
+  `_soltar_agente_si_apagado()`, que cierra `playitd.exe` solo si el deseado
+  sigue en `off` y no hay un reinicio en curso.
+- Si el archivo no existe o vale `off`, `vigilante.py` no levanta servidor ni
+  túnel. Al salir el bucle por esa condición borra `latido.txt` y libera el
+  puerto candado `47654`, de modo que la tarea programada `Vespera-Vigilante`
+  puede ejecutarse cada minuto sin prender nada al encender la PC.
+- `vigilante.py --ensure` decide si falta el bucle por el puerto candado, no por
+  la fecha de `latido.txt`: un latido reciente de un bucle ya muerto no impide
+  relanzarlo después de un apagado y encendido rápido.
+- Durante un reinicio, `_reiniciando_desde` impide que el `off` transitorio de
+  `detener()` cierre el túnel; al volver a prender, `iniciar(..., _interno=True)`
+  restaura `deseado.txt=on` y el agente se renueva una sola vez.
+
 `control.reiniciar()` escribe antes el marcador
 `datos/watchdog/pausa-panel.txt` con un token propio para que el vigilante no
 toque servidor ni túnel (lo ignora mientras el archivo tenga menos de 300 s) y
@@ -261,11 +283,16 @@ detener sus servicios. WARP se consulta y desconecta con `warp-cli status` /
 `warp-cli disconnect` cuando la opción incluye Cloudflare (si el CLI no está o
 el demonio no responde, no hay nada que desconectar). Proton VPN se desconecta
 por UI Automation sobre la ventana de `ProtonVPN.Client.exe` cuando la opción
-incluye Proton: un guion de PowerShell `-STA` busca el botón
-`ConnectionCardConnectButton`; si dice `Conectar`/`Connect` ya está
-desconectado, si no lo invoca y espera a que vuelva a `Conectar`. Si la ventana
-no estaba abierta, el guion abre el cliente y la cierra al terminar; nunca mata
-el proceso ni toca `ProtonVPN Service`. Devuelve
+incluye Proton. El guion de PowerShell `-STA` busca primero
+`ConnectionCardDisconnectButton` (conectado) y después
+`ConnectionCardConnectButton` (desconectado); para la ventana usa `EnumWindows`
+sobre los PIDs de `ProtonVPN.Client`, la restaura con `ShowWindow` si estaba
+oculta o minimizada y solo la vuelve a ocultar si fue él quien la abrió. Al
+pulsar intenta `InvokePattern` y, si el control no lo expone, `TogglePattern`.
+La confirmación se hace esperando hasta 25 s a que desaparezca el botón de
+desconexión o a que `ProtectionTitle` deje de indicar protección; no usa
+`LegacyIAccessiblePattern`. Nunca mata el proceso ni toca `ProtonVPN Service`.
+La llamada externa tiene un límite de 75 s. Devuelve
 `{"ok", "cual", "hechos", "fallos"}` con lo que hizo y lo que quedó pendiente.
 `POST /api/vpn-reiniciar` acepta `{"cual": "proton"|"cloudflare"|"ambos"}` y
 llama a `control.vpn_y_reiniciar()`, que ejecuta `vpn.apagar(cual)` y después

@@ -29,10 +29,12 @@ from nucleo import control  # noqa: E402
 PANEL = RAIZ / "panel"
 DATOS = RAIZ / "datos"
 FUENTES = {"Marcellus-Regular.ttf", "Manrope.ttf", "JetBrainsMono.ttf"}
+CUERPO_MAX = 1 * 1024 * 1024
+LOCALES = {"127.0.0.1", "localhost", "::1"}
 
 
 class Manejador(BaseHTTPRequestHandler):
-    server_version = "FocusCraftPanel/1.0"
+    server_version = "NodoPanel/1.0"
 
     def log_message(self, formato: str, *args) -> None:
         pass
@@ -68,6 +70,8 @@ class Manejador(BaseHTTPRequestHandler):
             raise ValueError("Content-Length inválido") from fallo
         if largo < 0:
             raise ValueError("Content-Length inválido")
+        if largo > CUERPO_MAX:
+            raise ValueError("el cuerpo pasa de 1 MB")
         if not largo:
             return {}
         crudo = self.rfile.read(largo)
@@ -78,6 +82,15 @@ class Manejador(BaseHTTPRequestHandler):
         if not isinstance(datos, dict):
             raise ValueError("el cuerpo debe ser un objeto JSON")
         return datos
+
+    def _origen_valido(self) -> bool:
+        """Evita CSRF desde paginas externas cuando el panel escucha en loopback."""
+        origen = (self.headers.get("Origin") or "").strip()
+        if not origen:
+            return True
+        parsed = urlparse(origen)
+        host = (parsed.hostname or "").lower()
+        return parsed.scheme in ("http", "https") and host in LOCALES
 
     def do_GET(self) -> None:  # noqa: N802
         ruta = urlparse(self.path).path
@@ -101,6 +114,15 @@ class Manejador(BaseHTTPRequestHandler):
         self._json({"error": "no existe"}, 404)
 
     def do_POST(self) -> None:  # noqa: N802
+        if not self._origen_valido():
+            try:
+                largo = int(self.headers.get("Content-Length") or 0)
+                if 0 < largo <= 65536:
+                    self.rfile.read(largo)
+            except (TypeError, ValueError, OSError):
+                pass
+            self._json({"ok": False, "motivo": "origen no permitido"}, 403)
+            return
         ruta = urlparse(self.path).path
         try:
             cuerpo = self._cuerpo()
@@ -151,6 +173,8 @@ def main() -> int:
     ap.add_argument("--puerto", type=int, default=0)
     ap.add_argument("--sin-ventana", action="store_true",
                     help="compatibilidad: el panel siempre corre sin ventana propia")
+    ap.add_argument("--puerto-archivo", default="",
+                    help="archivo donde escribir el puerto real (para la ventana de escritorio)")
     args = ap.parse_args()
 
     servidor = ThreadingHTTPServer(("127.0.0.1", args.puerto), Manejador)
@@ -158,6 +182,15 @@ def main() -> int:
     hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
     hilo.start()
     puerto = servidor.server_address[1]
+    if args.puerto_archivo:
+        try:
+            archivo_puerto = Path(args.puerto_archivo)
+            archivo_puerto.parent.mkdir(parents=True, exist_ok=True)
+            temporal = archivo_puerto.with_name(archivo_puerto.name + ".tmp")
+            temporal.write_text(str(puerto), encoding="utf-8")
+            temporal.replace(archivo_puerto)
+        except OSError:
+            pass
     print(f"http://127.0.0.1:{puerto}/", flush=True)
 
     try:

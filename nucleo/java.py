@@ -7,20 +7,26 @@ descarga de Adoptium (Temurin, licencia libre) dentro de datos/java.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
 
 ADOPTIUM = ("https://api.adoptium.net/v3/binary/latest/{mayor}/ga/"
             "windows/x64/jre/hotspot/normal/eclipse")
-AGENTE = "FocusCraft/1.0"
+ADOPTIUM_ASSETS = ("https://api.adoptium.net/v3/assets/latest/{mayor}/hotspot"
+                   "?architecture=x64&image_type=jre&os=windows&vendor=eclipse")
+AGENTE = "Vespera/1.0"
+_cerrojo_instalar = threading.Lock()
 
 
 # --------------------------------------------------------------------------
@@ -154,21 +160,39 @@ def elegir(raiz: Path, mayor: int) -> dict | None:
 # --------------------------------------------------------------------------
 # descargar el que falte
 # --------------------------------------------------------------------------
-def instalar(raiz: Path, mayor: int, progreso=None) -> dict:
-    """Baja un Temurin JRE de Adoptium y lo deja en datos/java."""
-    raiz = Path(raiz)
-    destino = raiz / "java" / f"temurin-{mayor}"
-    if (destino / "bin" / ("java.exe" if sys.platform == "win32" else "java")).exists():
-        return {"ruta": str(destino), "mayor": mayor, "ya_estaba": True}
+def _paquete_adoptium(mayor: int) -> dict:
+    """Link, tamano y sha256 del JRE oficial de Adoptium para Windows x64."""
+    url = ADOPTIUM_ASSETS.format(mayor=mayor)
+    peticion = urllib.request.Request(url, headers={"User-Agent": AGENTE,
+                                                    "Accept": "application/json"})
+    with urllib.request.urlopen(peticion, timeout=45) as respuesta:
+        lista = json.loads(respuesta.read().decode("utf-8"))
+    if not isinstance(lista, list) or not lista:
+        raise RuntimeError(f"Adoptium no tiene Java {mayor} para Windows x64")
+    for item in lista:
+        paquete = (item.get("binary") or {}).get("package") or {}
+        if paquete.get("link"):
+            return {
+                "url": str(paquete["link"]),
+                "sha256": str(paquete.get("checksum") or "").lower(),
+                "tamano": int(paquete.get("size") or 0),
+                "nombre": str(paquete.get("name") or f"temurin-{mayor}.zip"),
+            }
+    raise RuntimeError(f"Adoptium no dio un paquete descargable para Java {mayor}")
 
-    destino.parent.mkdir(parents=True, exist_ok=True)
-    temporal = raiz / "cache" / f"temurin-{mayor}.zip"
-    temporal.parent.mkdir(parents=True, exist_ok=True)
 
-    url = ADOPTIUM.format(mayor=mayor)
+def _sha256(ruta: Path) -> str:
+    resumen = hashlib.sha256()
+    with open(ruta, "rb") as entrada:
+        for bloque in iter(lambda: entrada.read(1 << 20), b""):
+            resumen.update(bloque)
+    return resumen.hexdigest()
+
+
+def _bajar(url: str, destino: Path, total_esperado: int, progreso) -> None:
     peticion = urllib.request.Request(url, headers={"User-Agent": AGENTE})
-    with urllib.request.urlopen(peticion, timeout=120) as respuesta, open(temporal, "wb") as salida:
-        total = int(respuesta.headers.get("Content-Length") or 0)
+    with urllib.request.urlopen(peticion, timeout=180) as respuesta, open(destino, "wb") as salida:
+        total = int(respuesta.headers.get("Content-Length") or 0) or total_esperado
         leido = 0
         while True:
             bloque = respuesta.read(1 << 18)
@@ -178,23 +202,56 @@ def instalar(raiz: Path, mayor: int, progreso=None) -> dict:
             leido += len(bloque)
             if progreso and total:
                 progreso(leido, total)
+    if total_esperado and destino.stat().st_size != total_esperado:
+        raise RuntimeError("la descarga de Java quedo incompleta")
 
-    with zipfile.ZipFile(temporal) as z:
-        z.extractall(destino)
 
-    # el zip trae una sola carpeta dentro; se aplana
-    hijos = [p for p in destino.iterdir() if p.is_dir()]
-    if hijos and not (destino / "bin").exists():
-        interior = hijos[0]
-        for pieza in interior.iterdir():
-            pieza.rename(destino / pieza.name)
-        interior.rmdir()
-
-    temporal.unlink(missing_ok=True)
-
+def instalar(raiz: Path, mayor: int, progreso=None) -> dict:
+    """Baja un Temurin JRE de Adoptium, verifica su sha256 y lo deja en datos/java."""
+    raiz = Path(raiz)
+    mayor = int(mayor)
+    destino = raiz / "java" / f"temurin-{mayor}"
     ejecutable = destino / "bin" / ("java.exe" if sys.platform == "win32" else "java")
-    if not ejecutable.exists():
-        raise RuntimeError("el Java descargado no quedo armado (falta bin/java)")
+    with _cerrojo_instalar:
+        if ejecutable.exists():
+            return {"ruta": str(destino), "mayor": mayor, "ya_estaba": True}
+
+        paquete = _paquete_adoptium(mayor)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        cache = raiz / "cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        temporal = cache / f"temurin-{mayor}.zip.part"
+        temporal.unlink(missing_ok=True)
+
+        try:
+            _bajar(paquete["url"], temporal, paquete["tamano"], progreso)
+            if paquete["sha256"] and _sha256(temporal) != paquete["sha256"]:
+                raise RuntimeError("el sha256 de Java no coincide con el oficial")
+            with zipfile.ZipFile(temporal) as z:
+                malos = [n for n in z.namelist()
+                         if n.startswith(("/", "\\")) or ".." in re.split(r"[\\/]", n)]
+                if malos:
+                    raise RuntimeError("zip de Java con rutas inesperadas")
+                z.extractall(destino)
+
+            # el zip trae una sola carpeta dentro; se aplana
+            hijos = [p for p in destino.iterdir() if p.is_dir()]
+            if hijos and not (destino / "bin").exists():
+                interior = hijos[0]
+                for pieza in interior.iterdir():
+                    pieza.rename(destino / pieza.name)
+                interior.rmdir()
+
+            if not ejecutable.exists():
+                raise RuntimeError("el Java descargado no quedo armado (falta bin/java)")
+        except Exception:
+            # una instalacion a medias no debe pasar por buena
+            if not ejecutable.exists():
+                shutil.rmtree(destino, ignore_errors=True)
+            raise
+        finally:
+            temporal.unlink(missing_ok=True)
+
     return {"ruta": str(destino), "mayor": mayor, "ya_estaba": False}
 
 

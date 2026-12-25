@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -75,8 +76,26 @@ def sha1_de(ruta: Path) -> str:
 # reglas de las librerias
 # --------------------------------------------------------------------------
 def _sistema() -> dict:
-    arch = "x86_64" if sys.maxsize > 2**32 else "x86"
-    return {"name": "windows", "arch": arch, "version": "10.0"}
+    sistema = platform.system().lower()
+    if sistema.startswith("win"):
+        nombre = "windows"
+        version = platform.version() or "10.0"
+        if not version.startswith("10."):
+            version = "10.0"
+    elif sistema == "darwin":
+        nombre = "osx"
+        version = platform.mac_ver()[0] or ""
+    else:
+        nombre = "linux"
+        version = platform.release() or ""
+    maquina = (platform.machine() or "").lower()
+    if maquina in ("arm64", "aarch64"):
+        arch = "arm64"
+    elif sys.maxsize > 2**32:
+        arch = "x86_64"
+    else:
+        arch = "x86"
+    return {"name": nombre, "arch": arch, "version": version}
 
 
 def _cumple(regla: dict, rasgos: set[str] | frozenset[str] = frozenset()) -> bool:
@@ -88,8 +107,6 @@ def _cumple(regla: dict, rasgos: set[str] | frozenset[str] = frozenset()) -> boo
         if os_r.get("arch") and os_r["arch"] != mio["arch"]:
             return False
         if os_r.get("version"):
-            import re
-
             if not re.match(os_r["version"], mio["version"]):
                 return False
     funciones = regla.get("features")
@@ -111,15 +128,34 @@ def permitido(reglas: list | None, rasgos: set[str] | frozenset[str] = frozenset
     return vale
 
 
-def _con_nombre(ruta: Path, nombre: str) -> Path:
-    """Mojang guarda las librerias con nombre fijo; si no coincide, usa el de
-    verdad (algunas traen sufijo distinto y rompen el classpath)."""
-    if ruta.exists() or not ruta.parent.exists():
-        return ruta
-    for candidato in ruta.parent.glob("*.jar"):
-        if candidato.name.startswith(ruta.stem.split("-")[0]):
-            return candidato
-    return ruta
+def _maven(lib: dict) -> tuple[str, str] | None:
+    """(ruta relativa, url) de una libreria escrita como coordenada Maven.
+
+    Fabric y Quilt traen 'name': 'group:artifact:version' con su propio 'url'
+    y sin 'downloads.artifact'. Forge tambien usa coordenadas en algunas.
+    """
+    nombre = str(lib.get("name") or "").strip()
+    partes = nombre.split(":")
+    if len(partes) < 3:
+        return None
+    grupo, artefacto, version = partes[0], partes[1], partes[2]
+    clasificador = partes[3] if len(partes) > 3 else ""
+    if not (grupo and artefacto and version):
+        return None
+    archivo = f"{artefacto}-{version}" + (f"-{clasificador}" if clasificador else "") + ".jar"
+    relativa = "/".join(grupo.split(".") + [artefacto, version, archivo])
+    base = str(lib.get("url") or "https://libraries.minecraft.net/").rstrip("/")
+    return relativa, f"{base}/{relativa}"
+
+
+def _clave_libreria(lib: dict) -> str | None:
+    """Clave Maven group:artifact[:classifier] para deduplicar librerias heredadas."""
+    nombre = str(lib.get("name") or "").strip()
+    partes = nombre.split(":")
+    if len(partes) < 3 or not (partes[0] and partes[1]):
+        return None
+    clasificador = partes[3] if len(partes) > 3 else ""
+    return f"{partes[0]}:{partes[1]}:{clasificador}"
 
 
 # --------------------------------------------------------------------------
@@ -197,13 +233,16 @@ class Version:
 
         # 1. json de la version (por si venia de red)
         if not (self.carpeta / f"{self.ident}.json").exists():
+            if self.heredado:
+                raise FileNotFoundError(f"falta el json de {self.ident}")
             meta = buscar_version(self.ident)
             traer(meta["url"], self.carpeta / f"{self.ident}.json")
 
-        # 2. cliente
-        cliente = self.datos["downloads"]["client"]
-        ruta_cliente = self.carpeta / f"{self.ident}.jar"
-        traer(cliente["url"], ruta_cliente, cliente.get("sha1"))
+        # 2. cliente (si el perfil heredado tiene su propia descarga o viene de vanilla)
+        cliente = (self.datos.get("downloads") or {}).get("client")
+        if cliente and cliente.get("url"):
+            ruta_cliente = self.carpeta / f"{self.ident}.jar"
+            traer(cliente["url"], ruta_cliente, cliente.get("sha1"))
 
         # 3. librerias
         pendientes = []
@@ -211,11 +250,16 @@ class Version:
         for lib in self.datos.get("libraries", []):
             if not permitido(lib.get("rules")):
                 continue
-            descargas = lib.get("downloads", {})
+            descargas = lib.get("downloads", {}) or {}
             art = descargas.get("artifact")
-            if art:
+            if art and art.get("url"):
                 destino = self.raiz / "libraries" / art["path"]
                 pendientes.append((art["url"], destino, art.get("sha1")))
+            else:
+                maven = _maven(lib)
+                if maven:
+                    relativa, url = maven
+                    pendientes.append((url, self.raiz / "libraries" / relativa, None))
             nat = lib.get("natives", {}).get("windows")
             if nat:
                 clave = nat.replace("${arch}", "64")
@@ -235,25 +279,43 @@ class Version:
         traer(idx["url"], ruta_idx, idx.get("sha1"))
         indice = json.loads(ruta_idx.read_text(encoding="utf-8"))
         objetos = indice["objects"]
-        assets = [(self.raiz / "assets" / "objects" / h[:2] / h, h) for h in
-                  {o["hash"] for o in objetos.values()}]
-        faltan = [(f"https://resources.download.minecraft.net/{h[:2]}/{h}", p, h)
-                  for p, h in assets if not p.exists()]
+        unicos: dict[str, int | None] = {}
+        for o in objetos.values():
+            h = o.get("hash")
+            if h and h not in unicos:
+                tam = o.get("size")
+                unicos[h] = int(tam) if isinstance(tam, int) else None
+        faltan = []
+        for h, tam in unicos.items():
+            p = self.raiz / "assets" / "objects" / h[:2] / h
+            try:
+                ok = p.exists() and (tam is None and p.stat().st_size > 0 or p.stat().st_size == tam)
+            except OSError:
+                ok = False
+            if not ok:
+                faltan.append((f"{RECURSOS}/{h[:2]}/{h}", p, h))
         say("assets", len(faltan))
         with ThreadPoolExecutor(max_workers=VIVOS) as pool:
             list(pool.map(lambda t: traer(*t), faltan))
 
-        # 5. nativos descomprimidos
-        carpeta_nat = self.carpeta / "natives"
-        carpeta_nat.mkdir(exist_ok=True)
-        for nombre, jar in nativos:
+        # 5. nativos descomprimidos (protegido contra Zip Slip)
+        carpeta_nat = (self.carpeta / "natives").resolve()
+        carpeta_nat.mkdir(parents=True, exist_ok=True)
+        for _nombre, jar in nativos:
             if not jar.exists():
                 continue
             with zipfile.ZipFile(jar) as z:
-                for item in z.namelist():
-                    if item.startswith("META-INF/") or item.endswith("/"):
+                for info in z.infolist():
+                    nombre_item = info.filename.replace("\\", "/")
+                    if (info.is_dir() or nombre_item.startswith("META-INF/")
+                            or nombre_item.startswith("/") or ":" in nombre_item):
                         continue
-                    z.extract(item, carpeta_nat)
+                    destino = (carpeta_nat / nombre_item).resolve()
+                    if carpeta_nat not in destino.parents:
+                        continue
+                    destino.parent.mkdir(parents=True, exist_ok=True)
+                    with z.open(info) as fuente, open(destino, "wb") as salida:
+                        shutil.copyfileobj(fuente, salida)
 
         # 6. configuracion de registro (log4j)
         registro = self.datos.get("logging", {}).get("client")
@@ -282,11 +344,15 @@ class Version:
         for lib in self.datos.get("libraries", []):
             if not permitido(lib.get("rules")):
                 continue
-            art = lib.get("downloads", {}).get("artifact")
-            if not art:
-                continue
-            ruta = self.raiz / "libraries" / art["path"]
-            if ruta.exists():
+            art = (lib.get("downloads") or {}).get("artifact")
+            ruta = None
+            if art and art.get("path"):
+                ruta = self.raiz / "libraries" / art["path"]
+            else:
+                maven = _maven(lib)
+                if maven:
+                    ruta = self.raiz / "libraries" / maven[0]
+            if ruta is not None and ruta.exists():
                 piezas.append(ruta)
         propio = self.carpeta / f"{self.ident}.jar"
         if propio.exists():
@@ -314,10 +380,12 @@ class Version:
             rasgos.add("is_quick_play_multiplayer")
         if rasgos:
             rasgos.add("has_quick_plays_support")
+        # sin esto las versiones modernas ignoran resolution_width/height
+        rasgos.add("has_custom_resolution")
 
         valores = {
             "natives_directory": str(natives),
-            "launcher_name": "FocusCraft",
+            "launcher_name": "Vespera",
             "launcher_version": "1.0",
             "classpath": os.pathsep.join(str(p) for p in self.classpath()),
             "auth_player_name": usuario,
@@ -337,7 +405,7 @@ class Version:
             "resolution_height": str(alto),
             "user_properties": "{}",
             "game_assets": str(self.raiz / "assets" / "virtual" / "legacy"),
-            "quickPlayPath": str(self.raiz / "logs" / "quickplay.log"),
+            "quickPlayPath": str(juego / "logs" / "quickplay.log"),
             "quickPlaySingleplayer": mundo or "",
             "quickPlayMultiplayer": servidor or "",
             "quickPlayRealms": "",
@@ -412,9 +480,12 @@ class Version:
 
 
 def _rellenar(texto: str, valores: dict) -> str:
-    for clave, valor in valores.items():
-        texto = texto.replace("${" + clave + "}", valor)
-    return texto
+    """Reemplaza ${clave} en una sola pasada para evitar doble sustitucion."""
+    return re.sub(
+        r"\$\{([^}]+)\}",
+        lambda m: str(valores[m.group(1)]) if m.group(1) in valores else m.group(0),
+        texto,
+    )
 
 
 def _valores(arg: dict) -> list[str]:
@@ -432,11 +503,24 @@ def uuid_offline(nombre: str) -> str:
     return str(uuid.UUID(bytes=bytes(crudo)))
 
 
+def _fusionar_librerias(padre: list, hijo: list) -> list:
+    """Combina librerias dando prioridad al hijo cuando coincide group:artifact[:classifier]."""
+    claves_hijo = {c for lib in hijo if (c := _clave_libreria(lib)) is not None}
+    salida = []
+    for lib in padre:
+        clave = _clave_libreria(lib)
+        if clave is not None and clave in claves_hijo:
+            continue
+        salida.append(lib)
+    salida.extend(hijo)
+    return salida
+
+
 def _fusionar(padre: dict, hijo: dict) -> dict:
     salida = dict(padre)
     for clave, valor in hijo.items():
         if clave == "libraries":
-            salida["libraries"] = (padre.get("libraries") or []) + valor
+            salida["libraries"] = _fusionar_librerias(padre.get("libraries") or [], valor)
         elif clave in ("arguments",) and isinstance(valor, dict):
             base = dict(padre.get("arguments") or {})
             for k, v in valor.items():
