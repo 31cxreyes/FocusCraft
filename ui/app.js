@@ -20,9 +20,12 @@ const S = {
   java: [],
   logLineas: [],
   relojLog: null,
-  drawer: null,
+  vista: "inicio",
   configurado: false,
   modo: "guiado",
+  dev: false,
+  mods: [],
+  busquedaMods: [],
 };
 
 const NOMBRE_CARGADOR = {
@@ -51,29 +54,13 @@ function esc(texto) {
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
-// ------------------------------------------------------------------ motas
-function sembrarTinta() {
-  const caja = $("tinta");
-  if (!caja) return;
-  for (let i = 0; i < 12; i++) {
-    const m = document.createElement("i");
-    const t = 1 + Math.random() * 3;
-    m.style.width = `${t}px`; m.style.height = `${t}px`;
-    m.style.left = `${32 + Math.random() * 36}%`;
-    m.style.top = `${56 + Math.random() * 30}%`;
-    m.style.setProperty("--x", `${(Math.random() - 0.5) * 60}px`);
-    m.style.animationDuration = `${10 + Math.random() * 10}s`;
-    m.style.animationDelay = `${-Math.random() * 12}s`;
-    caja.appendChild(m);
-  }
-}
+function sembrarTinta() {}
 
-// ------------------------------------------------------------------ panel lateral
 const TITULOS_VISTA = {
-  instancias: "Instancias", mundos: "Mundos", servidores: "Servidores",
+  inicio: "Inicio", instancias: "Instancias", mundos: "Mundos", servidores: "Servidores",
   mods: "Mods", registro: "Registro", musica: "Música", ajustes: "Ajustes",
 };
-const VISTAS_BASICAS = new Set(["instancias", "mundos", "servidores", "ajustes"]);
+const VISTAS_BASICAS = new Set(["inicio", "instancias", "mundos", "servidores", "mods", "ajustes"]);
 
 function vistaPermitida(vista) {
   return S.ajustes.modo === "experto" || VISTAS_BASICAS.has(vista);
@@ -81,40 +68,31 @@ function vistaPermitida(vista) {
 
 function mostrarDrawer(vista) {
   if (!TITULOS_VISTA[vista] || !vistaPermitida(vista)) return;
-  S.drawer = vista;
-  $("drawer-titulo").textContent = TITULOS_VISTA[vista];
-  document.querySelectorAll("#drawer .vista").forEach((v) => {
+  S.vista = vista;
+  S.drawer = vista === "inicio" ? null : vista;
+  document.querySelectorAll(".contenido .vista").forEach((v) => {
     v.classList.toggle("activa", v.id === `vista-${vista}`);
   });
   document.querySelectorAll(".sb-item[data-vista]").forEach((b) => {
     b.classList.toggle("activo", b.dataset.vista === vista);
   });
-  $("drawer").classList.add("abierta");
-  $("drawer").setAttribute("aria-hidden", "false");
-  $("drawer-fondo").classList.add("visible");
   alAbrirVista(vista);
 }
 
 function cerrarDrawer() {
-  if (!S.drawer) return;
-  S.drawer = null;
-  pararRelojLog();
-  $("drawer").classList.remove("abierta");
-  $("drawer").setAttribute("aria-hidden", "true");
-  $("drawer-fondo").classList.remove("visible");
-  document.querySelectorAll(".sb-item[data-vista]").forEach((b) => b.classList.remove("activo"));
+  mostrarDrawer("inicio");
 }
 
 function alternarDrawer(vista) {
-  if (S.drawer === vista) cerrarDrawer();
-  else mostrarDrawer(vista);
+  mostrarDrawer(vista);
 }
 
 function alAbrirVista(vista) {
   if (vista === "instancias") pintarRail();
   if (vista === "mundos") pintarMundos();
   if (vista === "servidores") pintarServidores();
-  if (vista === "mods") pintarPaquete();
+  if (vista === "mods") { cargarMods(); pintarMods(); }
+  if (vista === "inicio") pintarInicio();
   if (vista === "registro") {
     if (S.activa) cargarLog();
     else pintarLog();
@@ -132,10 +110,62 @@ function alAbrirVista(vista) {
 }
 
 // ------------------------------------------------------------------ instancias
+function pintarInicio() {
+  pintarRail();
+  pintarEstadoTira();
+}
+
+function pintarEstadoTira(fase) {
+  const i = S.activa;
+  const javaNodo = $("estado-java");
+  const ramNodo = $("estado-ram");
+  const bajaNodo = $("estado-descarga");
+  if (!javaNodo) return;
+  if (!i) {
+    javaNodo.textContent = "Java · —";
+    ramNodo.textContent = "RAM · —";
+    bajaNodo.textContent = "Sin descargas";
+    return;
+  }
+  const mayor = i.java ?? javaDe(i.mc || i.version);
+  const exacto = (S.java || []).find((j) => j.mayor === mayor);
+  javaNodo.textContent = exacto ? `Java ${mayor} listo` : `Java ${mayor} falta`;
+  ramNodo.textContent = `RAM · ${(i.ram / 1024).toFixed(1)} GB`;
+  if (fase && ["preparando", "descargando", "arrancando", "instalando"].includes(fase.fase)) {
+    bajaNodo.textContent = fase.detalle || fase.fase;
+  } else {
+    bajaNodo.textContent = "Sin descargas";
+  }
+}
+
+function tarjetaInstancia(i, alElegir) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = `item-instancia${S.activa && i.id === S.activa.id ? " activo" : ""}`;
+  const texto = document.createElement("span");
+  texto.className = "item-texto";
+  const nombre = document.createElement("span");
+  nombre.className = "item-nombre";
+  nombre.textContent = i.nombre;
+  const meta = document.createElement("span");
+  meta.className = "item-meta";
+  const cargador = String(i.cargador || "vanilla").toLowerCase();
+  meta.textContent = `${i.mc || i.version} · ${NOMBRE_CARGADOR[cargador] || cargador} · ${(i.ram / 1024).toFixed(1)} GB`;
+  texto.append(nombre, meta);
+  const etiqueta = document.createElement("span");
+  etiqueta.className = "item-etiqueta";
+  etiqueta.textContent = NOMBRE_CARGADOR[cargador] || "Vanilla";
+  b.append(texto, etiqueta);
+  b.addEventListener("click", alElegir);
+  return b;
+}
+
 function pintarRail() {
   const caja = $("lista-instancias");
+  const cajaInicio = $("lista-instancias-inicio");
   const aguja = S.filtro.toLowerCase();
-  caja.innerHTML = "";
+  if (caja) caja.innerHTML = "";
+  if (cajaInicio) cajaInicio.innerHTML = "";
   $("instancias-cuenta").textContent = `${S.instancias.length} instancia${S.instancias.length === 1 ? "" : "s"}`;
 
   const visibles = S.instancias.filter((i) =>
@@ -146,33 +176,18 @@ function pintarRail() {
     const vacio = document.createElement("p");
     vacio.className = "pista";
     vacio.textContent = S.instancias.length ? "sin coincidencias" : "todavía no hay instancias · creá una con el asistente";
-    caja.appendChild(vacio);
+    if (caja) caja.appendChild(vacio.cloneNode(true));
+    if (cajaInicio) cajaInicio.appendChild(vacio);
     return;
   }
 
   visibles.forEach((i) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = `item-instancia${S.activa && i.id === S.activa.id ? " activo" : ""}`;
-    const texto = document.createElement("span");
-    texto.className = "item-texto";
-    const nombre = document.createElement("span");
-    nombre.className = "item-nombre";
-    nombre.textContent = i.nombre;
-    const meta = document.createElement("span");
-    meta.className = "item-meta";
-    meta.textContent = `${i.version} · ${(i.ram / 1024).toFixed(1)} GB`;
-    texto.append(nombre, meta);
-    const cargador = String(i.cargador || "vanilla").toLowerCase();
-    const etiqueta = document.createElement("span");
-    etiqueta.className = "item-etiqueta";
-    etiqueta.textContent = NOMBRE_CARGADOR[cargador] || cargador || "Vanilla";
-    b.append(texto, etiqueta);
-    b.addEventListener("click", async () => {
-      cerrarDrawer();
+    const elegir = async () => {
       await seleccionar(i.id);
-    });
-    caja.appendChild(b);
+      mostrarDrawer("inicio");
+    };
+    if (caja) caja.appendChild(tarjetaInstancia(i, elegir));
+    if (cajaInicio) cajaInicio.appendChild(tarjetaInstancia(i, elegir));
   });
 }
 
@@ -183,7 +198,7 @@ function pintarHero() {
     $("hero-etiqueta").textContent = "Sin instancia";
     $("hero-titulo").textContent = "—";
     $("hero-meta").textContent = "creá una instancia para empezar";
-    $("hero-salud").textContent = "";
+    if ($("hero-cargador")) $("hero-cargador").textContent = "";
     $("jugar-texto").textContent = "Jugar";
     $("jugar").classList.remove("corriendo");
     $("jugar").disabled = true;
@@ -193,33 +208,28 @@ function pintarHero() {
   }
   $("hero-etiqueta").textContent = i.nota || "Instancia";
   $("hero-titulo").textContent = i.nombre;
-  $("hero-meta").textContent = `${i.version}  ·  ${(i.ram / 1024).toFixed(1)} GB`;
-  pintarAjustesInstancia();
-  mirarSalud();
-  document.title = `${i.nombre} · Vespera`;
-}
-
-async function mirarSalud() {
-  const nodo = $("hero-salud");
-  if (!nodo) return;
-  try {
-    const d = await pedir("/api/salud");
-    nodo.textContent = d.resumen || "";
-    nodo.dataset.estado = d.local && d.local.online ? "arriba" : "abajo";
-  } catch {
-    nodo.textContent = "";
+  const cargador = String(i.cargador || "vanilla").toLowerCase();
+  $("hero-meta").textContent = `${i.mc || i.version}  ·  ${(i.ram / 1024).toFixed(1)} GB`;
+  if ($("hero-cargador")) {
+    $("hero-cargador").textContent = `${NOMBRE_CARGADOR[cargador] || cargador}${i.cargador_version ? " " + i.cargador_version : ""}`;
   }
+  pintarAjustesInstancia();
+  pintarEstadoTira();
+  document.title = `${i.nombre} · Vespera`;
 }
 
 function pintarJava() {
   const i = S.activa;
   const nodo = $("ajuste-java");
-  if (!i) { nodo.textContent = ""; return; }
+  const guiado = $("ajuste-java-guiado");
+  if (!i) { if (nodo) nodo.textContent = ""; if (guiado) guiado.textContent = ""; return; }
   const mayor = i.java ?? javaDe(i.mc || i.version);
   const exacto = (S.java || []).find((j) => j.mayor === mayor);
-  nodo.textContent = exacto
+  const texto = exacto
     ? `Java ${mayor} disponible · ${exacto.origen === "datos" ? "propio" : "sistema"}`
     : `Java ${mayor} no encontrado · se puede bajar aquí o al jugar`;
+  if (nodo) nodo.textContent = texto;
+  if (guiado) guiado.textContent = texto;
 }
 
 // respaldo por si el motor no manda el campo; el motor manda.
@@ -257,9 +267,9 @@ async function seleccionar(id) {
   aviso("");
   S.logLineas = [];
   if ($("caja-log")) pintarLog();
-  await Promise.all([cargarMundos(), cargarServidores(), cargarPaquete()]);
-  if (S.drawer === "registro") cargarLog();
-  if (S.drawer === "ajustes") {
+  await Promise.all([cargarMundos(), cargarServidores(), cargarMods()]);
+  if (S.vista === "registro") cargarLog();
+  if (S.vista === "ajustes") {
     pintarAjustesGlobales();
     cargarGpu();
   }
@@ -359,88 +369,130 @@ function pintarMundos() {
   });
 }
 
-// ------------------------------------------------------------------- pack
-async function cargarPaquete() {
-  if (!S.activa) return;
+async function cargarMods() {
+  if (!S.activa) { S.mods = []; pintarMods(); return; }
   try {
-    S.paquete = await pedir(`/api/paquete?instancia=${encodeURIComponent(S.activa.id)}`);
-  } catch { S.paquete = null; }
-  pintarPaquete();
+    const d = await pedir(`/api/mods?instancia=${encodeURIComponent(S.activa.id)}`);
+    S.mods = d.mods || [];
+    const fase = d.fase || {};
+    if (fase.fase === "instalando") $("mods-estado").textContent = `instalando · ${fase.detalle || ""}`;
+    else if (fase.fase === "error") $("mods-estado").textContent = fase.detalle || "falló";
+  } catch { S.mods = []; }
+  pintarMods();
 }
 
-function pintarPaquete() {
-  const d = S.paquete;
+function pintarMods() {
   const caja = $("lista-mods");
   const estado = $("mods-estado");
-  const boton = $("mods-instalar");
-  const amigo = $("mods-amigo");
-
-  if (!d || !S.activa) {
-    $("mods-cuenta").textContent = "Paquete";
-    estado.textContent = S.activa ? "sin datos" : "elegí una instancia para ver sus mods.";
-    caja.innerHTML = "";
-    boton.disabled = true;
-    amigo.textContent = "";
+  if (!caja) return;
+  caja.innerHTML = "";
+  if (!S.activa) {
+    $("mods-cuenta").textContent = "Mods";
+    estado.textContent = "elegí una instancia para ver sus mods.";
     return;
   }
-
-  const p = d.paquete || {};
-  const fase = d.fase || {};
-  const instalando = fase.fase === "instalando";
-  boton.disabled = instalando || !d.compatible;
-  boton.textContent = !d.compatible ? "No compatible"
-    : (d.instalado ? "Reinstalar" : "Instalar paquete");
-
-  $("mods-cuenta").textContent = d.instalado ? `${p.total} mods` : "sin instalar";
-
-  if (!d.compatible) {
-    estado.textContent = `esta instancia usa ${S.activa.version}; el paquete pide ${d.esperado.forge}`;
-  } else if (instalando) {
-    estado.textContent = `instalando · ${fase.detalle || "preparando"}`;
-  } else if (fase.fase === "error") {
-    estado.textContent = `falló · ${fase.detalle}`;
-  } else if (d.instalado) {
-    estado.textContent = `${p.nombre} · ${p.activos} activos · ${p.forja}`;
-  } else {
-    estado.textContent = `sin instalar · ${d.esperado.forge} · Java ${d.esperado.java}`;
+  const cargador = String(S.activa.cargador || "vanilla").toLowerCase();
+  $("mods-cuenta").textContent = `${S.mods.length} mods`;
+  if (cargador === "vanilla") {
+    estado.textContent = "esta instancia es Vanilla. Creá una con Fabric, Forge, NeoForge o Quilt para usar mods.";
+  } else if (!estado.textContent || estado.textContent.startsWith("esta instancia")) {
+    estado.textContent = `${S.activa.mc || S.activa.version} · ${NOMBRE_CARGADOR[cargador] || cargador} · búsqueda filtrada por versión y cargador`;
   }
+  if (!S.mods.length) {
+    const p = document.createElement("p");
+    p.className = "pista";
+    p.textContent = "todavía no hay mods en esta instancia.";
+    caja.appendChild(p);
+  }
+  S.mods.forEach((m) => {
+    const t = document.createElement("div");
+    t.className = "tarjeta";
+    t.innerHTML = `
+      <div>
+        <div class="tarjeta-nombre">${esc(m.titulo)}${m.activo ? "" : " · apagado"}</div>
+        <div class="tarjeta-meta">${esc(m.archivo)}${m.version ? " · " + esc(m.version) : ""}</div>
+      </div>
+      <div class="tarjeta-acciones">
+        <button data-a="toggle">${m.activo ? "Apagar" : "Prender"}</button>
+        <button data-a="quitar" class="peligro">Quitar</button>
+      </div>`;
+    t.querySelector("[data-a=toggle]").addEventListener("click", async () => {
+      try {
+        await enviar("/api/mods/activar", { instancia: S.activa.id, archivo: m.archivo, activo: !m.activo });
+        await cargarMods();
+      } catch (e) { aviso(String(e.message), true); }
+    });
+    t.querySelector("[data-a=quitar]").addEventListener("click", async () => {
+      if (!confirm(`¿Quitar ${m.titulo}?`)) return;
+      try {
+        await enviar("/api/mods/quitar", { instancia: S.activa.id, archivo: m.archivo });
+        await cargarMods();
+      } catch (e) { aviso(String(e.message), true); }
+    });
+    caja.appendChild(t);
+  });
+  pintarBusquedaMods();
+}
 
-  amigo.textContent = d.instalado
-    ? "Tu amigo: misma instancia en Vespera (1.20.1 Forge) y pulsa Instalar paquete. Tú: crea el mundo, pulsa Esc, Abrir al LAN y comparte la dirección e4mc."
-    : "";
-
+function pintarBusquedaMods() {
+  const caja = $("lista-mods-busqueda");
+  if (!caja) return;
   caja.innerHTML = "";
-  if (!d.instalado) return;
-  (p.mods || []).forEach((m) => {
-    const fila = document.createElement("div");
-    fila.className = "fila-mod";
-    const titulo = document.createElement("span");
-    titulo.className = "fila-mod-titulo";
-    titulo.textContent = m.titulo;
-    const meta = document.createElement("span");
-    meta.className = "fila-mod-meta";
-    meta.textContent = m.version;
-    fila.append(titulo, meta);
-    caja.appendChild(fila);
+  (S.busquedaMods || []).forEach((m) => {
+    const t = document.createElement("div");
+    t.className = "tarjeta";
+    t.innerHTML = `
+      <div>
+        <div class="tarjeta-nombre">${esc(m.titulo)}</div>
+        <div class="tarjeta-meta">${esc(m.autor || "")} · ${esc(m.descargas || 0)} descargas</div>
+        <div class="pista">${esc(m.descripcion || "")}</div>
+      </div>
+      <div class="tarjeta-acciones"><button data-a="instalar">Instalar</button></div>`;
+    t.querySelector("button").addEventListener("click", () => instalarMod(m.slug || m.id));
+    caja.appendChild(t);
   });
 }
 
-async function instalarPaquete() {
-  if (!S.activa || !S.paquete) return;
+async function buscarMods(evento) {
+  if (evento) evento.preventDefault();
+  if (!S.activa) return;
+  const q = ($("mods-q") && $("mods-q").value) || "";
   try {
-    await enviar("/api/paquete/instalar", { instancia: S.activa.id });
-    aviso("instalando paquete · puede tardar varios minutos");
-    for (let paso = 0; paso < 600; paso += 1) {
-      await new Promise((listo) => setTimeout(listo, 2000));
-      await cargarPaquete();
-      const fase = (S.paquete && S.paquete.fase) || {};
-      if (fase.fase === "listo") { aviso("paquete completo"); return; }
-      if (fase.fase === "error") { aviso(String(fase.detalle).toUpperCase(), true); return; }
+    const d = await pedir(`/api/mods/buscar?instancia=${encodeURIComponent(S.activa.id)}&q=${encodeURIComponent(q)}`);
+    S.busquedaMods = d.resultados || [];
+    pintarBusquedaMods();
+    if (!S.busquedaMods.length) aviso("sin resultados en Modrinth para esta versión y cargador");
+  } catch (e) { aviso(String(e.message), true); }
+}
+
+async function instalarMod(slug) {
+  if (!S.activa || !slug) return;
+  try {
+    await enviar("/api/mods/instalar", { instancia: S.activa.id, slug });
+    aviso(`instalando ${slug} y sus dependencias`);
+    pintarEstadoTira({ fase: "descargando", detalle: slug });
+    for (let paso = 0; paso < 180; paso += 1) {
+      await new Promise((listo) => setTimeout(listo, 1000));
+      const d = await pedir(`/api/mods?instancia=${encodeURIComponent(S.activa.id)}`);
+      const fase = d.fase || {};
+      if (fase.fase === "instalando") {
+        $("mods-estado").textContent = fase.detalle || "instalando";
+        pintarEstadoTira(fase);
+      }
+      if (fase.fase === "listo") {
+        aviso(`listo · ${fase.detalle || slug}`);
+        await cargarMods();
+        pintarEstadoTira();
+        return;
+      }
+      if (fase.fase === "error") {
+        aviso(String(fase.detalle), true);
+        pintarEstadoTira();
+        return;
+      }
     }
-    aviso("el paquete tarda demasiado", true);
-  } catch (e) {
-    aviso(String(e.message).toUpperCase(), true);
-  }
+    aviso("la instalación tarda demasiado", true);
+  } catch (e) { aviso(String(e.message), true); }
 }
 
 // --------------------------------------------------------------- servidores
@@ -596,7 +648,10 @@ function pintarCuenta(d) {
     modo.disabled = estado !== "listo";
     modo.value = modoValor;
     nodo.textContent = textoEstado;
+    const sinId = S.cuenta.configurada === false && estado !== "listo" && estado !== "esperando";
     boton.textContent = textoBoton;
+    boton.classList.toggle("oculto", sinId);
+    boton.disabled = sinId;
     codigo.classList.toggle("oculto", !mostrarCodigo);
     if (mostrarCodigo) codigo.textContent = textoCodigo;
   });
@@ -843,6 +898,8 @@ async function consultarEstado() {
       S.faltaJava = null;
       pintarBoton("jugar", null);
       aviso(fase.detalle || "");
+      ocultarCrash();
+      pintarEstadoTira();
       pararSondeo();
       return;
     }
@@ -867,6 +924,8 @@ async function consultarEstado() {
       S.faltaJava = null;
       pintarBoton("jugar", null);
       aviso(fase.detalle, true);
+      mostrarCrash(fase);
+      pintarEstadoTira();
       pararSondeo();
       return;
     }
@@ -875,6 +934,7 @@ async function consultarEstado() {
     const [texto, modo] = mapa[fase.fase] || ["jugar", null];
     pintarBoton(texto, modo);
     aviso(fase.detalle || "");
+    pintarEstadoTira(fase);
   } catch { /* el servidor local está ocupado */ }
 }
 
@@ -889,13 +949,15 @@ async function recargarInstancias() {
   S.java = d.java || [];
   S.configurado = d.configurado !== false;
   S.modo = d.modo || S.ajustes.modo || "guiado";
+  S.dev = Boolean(d.dev);
+  document.body.classList.toggle("dev", S.dev);
   const previa = S.activa && S.activa.id;
   S.activa = S.instancias.find((i) => previa && i.id === previa)
     || S.instancias.find((i) => i.id === S.ajustes.ultima)
     || S.instancias[0] || null;
   pintarRail();
   pintarHero();
-  if (S.drawer === "ajustes") { pintarAjustesGlobales(); pintarAjustesInstancia(); }
+  if (S.vista === "ajustes") { pintarAjustesGlobales(); pintarAjustesInstancia(); }
   return d;
 }
 
@@ -903,7 +965,7 @@ async function recargarInstancias() {
 function pintarAjustesGlobales() {
   const modo = S.ajustes.modo === "experto" ? "experto" : "guiado";
   $("ajuste-modo-interfaz").value = modo;
-  const cristal = Boolean(S.ajustes.cristal);
+  const cristal = S.ajustes.cristal !== false;
   const cajaCristal = $("ajuste-cristal");
   if (cajaCristal) cajaCristal.checked = cristal;
   aplicarOscuridadFondo(S.ajustes.oscurecer_fondo || 0);
@@ -916,7 +978,8 @@ function aplicarModoInterfaz() {
   const experto = modo === "experto";
   document.body.classList.toggle("modo-experto", experto);
   document.body.classList.toggle("modo-basico", !experto);
-  if (!experto && S.drawer && !VISTAS_BASICAS.has(S.drawer)) cerrarDrawer();
+  if (!experto && S.vista && !VISTAS_BASICAS.has(S.vista)) mostrarDrawer("inicio");
+  document.querySelectorAll(".solo-dev").forEach((n) => n.classList.toggle("oculto", !S.dev));
 }
 
 async function guardarModoInterfaz() {
@@ -949,7 +1012,6 @@ async function guardarAjustesGlobales() {
     S.ajustes = d.ajustes;
     pintarAjustesGlobales();
     aviso("ajustes guardados");
-    mirarSalud();
   } catch (e) { aviso(String(e.message), true); }
 }
 
@@ -967,6 +1029,7 @@ function pintarAjustesInstancia() {
     $("ajuste-cargador-estado").textContent = "—";
     $("ajuste-cargador").classList.add("oculto");
     $("ajuste-java").textContent = "";
+    if ($("ajuste-java-guiado")) $("ajuste-java-guiado").textContent = "";
     $("ajuste-shaders").checked = false;
     $("ajuste-shaders").disabled = true;
     $("ajuste-gpu").disabled = true;
@@ -983,8 +1046,9 @@ function pintarAjustesInstancia() {
   $("ajuste-shaders").checked = Boolean(i.shaders);
   $("ajuste-shaders").disabled = false;
   $("ajuste-gpu").disabled = false;
+  if ($("ajuste-jvm")) $("ajuste-jvm").value = i.jvm_args || "";
   $("shaders-estado").textContent = i.shaders ? "activados" : "apagados";
-  $("shaders-pista").textContent = "Complementary Reimagined · realismo · se descarga la primera vez";
+  $("shaders-pista").textContent = "Complementary Reimagined · se descarga la primera vez";
   const cargador = String(i.cargador || "vanilla").toLowerCase();
   const esVanilla = cargador === "" || cargador === "vanilla";
   $("ajuste-cargador-estado").textContent = esVanilla
@@ -1000,8 +1064,9 @@ async function mirarShadersPista() {
   const id = S.activa.id;
   try {
     const d = await pedir(`/api/shaders?instancia=${encodeURIComponent(id)}`);
-    if (S.activa && S.activa.id === id && typeof d.resumen === "string" && d.resumen) {
-      $("shaders-pista").textContent = d.resumen;
+    if (S.activa && S.activa.id === id) {
+      const req = d.requisito && d.requisito.texto ? ` · ${d.requisito.texto}` : "";
+      $("shaders-pista").textContent = `${d.resumen || "apagados"}${req}`;
     }
   } catch { /* queda la pista base */ }
 }
@@ -1016,14 +1081,74 @@ async function guardarAjustes() {
       ram: Number($("ajuste-ram").value),
       ancho: Number($("ajuste-ancho").value) || 1280,
       alto: Number($("ajuste-alto").value) || 720,
+      jvm_args: $("ajuste-jvm") ? $("ajuste-jvm").value : "",
     });
     S.activa = d.instancia;
     S.instancias = S.instancias.map((i) => (i.id === d.instancia.id ? d.instancia : i));
     pintarRail();
     pintarHero();
     aviso("guardado");
-    await Promise.all([cargarMundos(), cargarServidores(), cargarPaquete()]);
+    await Promise.all([cargarMundos(), cargarServidores(), cargarMods()]);
   } catch (e) { aviso(String(e.message), true); }
+}
+
+function ocultarCrash() {
+  const caja = $("crash-caja");
+  if (caja) caja.classList.add("oculto");
+}
+
+function mostrarCrash(fase) {
+  const caja = $("crash-caja");
+  if (!caja) return;
+  const codigo = fase && fase.codigo != null ? ` Código de salida: ${fase.codigo}.` : "";
+  $("crash-texto").textContent = `${fase.detalle || "El juego se cerró con un error."}${codigo} Podés abrir el registro para ver qué pasó.`;
+  caja.classList.remove("oculto");
+}
+
+async function duplicarInstancia() {
+  if (!S.activa) return;
+  try {
+    const d = await enviar("/api/instancias/duplicar", { id: S.activa.id });
+    await recargarInstancias();
+    if (d.instancia) await seleccionar(d.instancia.id);
+    aviso("instancia duplicada");
+  } catch (e) { aviso(String(e.message), true); }
+}
+
+async function exportarInstancia() {
+  if (!S.activa) return;
+  try {
+    const d = await enviar("/api/instancias/exportar", { id: S.activa.id });
+    aviso(`exportada · ${d.archivo || "listo"}`);
+  } catch (e) { aviso(String(e.message), true); }
+}
+
+async function importarPack(e) {
+  const archivo = e.target.files && e.target.files[0];
+  if (!archivo) return;
+  const zipSuelto = archivo.name.toLowerCase().endsWith(".zip") && !archivo.name.toLowerCase().endsWith(".mrpack");
+  if (zipSuelto) $("pack-zip-campos").classList.remove("oculto");
+  try {
+    aviso("importando pack…");
+    pintarEstadoTira({ fase: "descargando", detalle: archivo.name });
+    const mc = ($("pack-mc") && $("pack-mc").value) || "";
+    const cargador = ($("pack-cargador") && $("pack-cargador").value) || "fabric";
+    const r = await fetch(
+      `/api/modpacks/importar?nombre=${encodeURIComponent(archivo.name.replace(/\.(mrpack|zip)$/i, ""))}&mc=${encodeURIComponent(mc)}&cargador=${encodeURIComponent(cargador)}`,
+      { method: "POST", headers: { "Content-Type": "application/zip" }, body: archivo },
+    );
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.ok === false) throw new Error(d.motivo || `HTTP ${r.status}`);
+    await recargarInstancias();
+    if (d.instancia) await seleccionar(d.instancia.id);
+    aviso(`pack importado · ${d.instancia.nombre}`);
+    mostrarDrawer("inicio");
+  } catch (err) {
+    aviso(String(err.message), true);
+  } finally {
+    pintarEstadoTira();
+    e.target.value = "";
+  }
 }
 
 async function borrarInstancia() {
@@ -1360,7 +1485,7 @@ function arrancarRelojLog() {
   pararRelojLog();
   if (!$("log-auto").checked) return;
   S.relojLog = setInterval(() => {
-    if (S.activa && S.drawer === "registro") cargarLog(true);
+    if (S.activa && S.vista === "registro") cargarLog(true);
   }, 3000);
 }
 
@@ -1384,10 +1509,10 @@ const W = {
 function pasosWizard(modo, interfaz) {
   const basica = interfaz !== "experto";
   if (modo === "nueva") {
-    return basica ? ["version", "instalar"] : ["java", "version", "cargador", "ajustes", "instalar"];
+    return basica ? ["version", "cargador", "ajustes", "instalar"] : ["java", "version", "cargador", "ajustes", "instalar"];
   }
   return basica
-    ? ["modo", "jugador", "version", "instalar"]
+    ? ["modo", "jugador", "version", "cargador", "ajustes", "instalar"]
     : ["modo", "jugador", "java", "version", "cargador", "ajustes", "instalar"];
 }
 const ETIQUETAS_PASO = {
@@ -3365,6 +3490,7 @@ function actualizarPlayerUI() {
     botonAutoplayDrawer.textContent = M.autoplay ? "Autoplay: encendido" : "Autoplay: apagado";
   }
   barra.hidden = !hay;
+  document.body.classList.toggle("con-player", hay && S.ajustes.modo === "experto");
   document.body.classList.toggle("con-player", hay);
   if (!hay) {
     $("player-titulo").textContent = "sin reproducción";
@@ -3613,10 +3739,9 @@ function conectarEventos() {
   document.querySelectorAll(".sb-item[data-vista]").forEach((b) => {
     b.addEventListener("click", () => alternarDrawer(b.dataset.vista));
   });
-  $("drawer-cerrar").addEventListener("click", cerrarDrawer);
-  $("drawer-fondo").addEventListener("click", cerrarDrawer);
 
   $("nueva").addEventListener("click", () => abrirWizard("nueva"));
+  if ($("nueva-inicio")) $("nueva-inicio").addEventListener("click", () => abrirWizard("nueva"));
   $("buscar").addEventListener("input", (e) => {
     S.filtro = e.target.value;
     pintarRail();
@@ -3669,7 +3794,7 @@ function conectarEventos() {
     } catch (err) { aviso(String(err.message), true); }
   });
 
-  $("mods-instalar").addEventListener("click", instalarPaquete);
+  if ($("form-mods")) $("form-mods").addEventListener("submit", buscarMods);
   $("mods-carpeta").addEventListener("click", async () => {
     if (!S.activa) return;
     try {
@@ -3743,6 +3868,11 @@ function conectarEventos() {
   });
   $("ajuste-guardar").addEventListener("click", guardarAjustes);
   $("ajuste-borrar").addEventListener("click", borrarInstancia);
+  if ($("ajuste-duplicar")) $("ajuste-duplicar").addEventListener("click", duplicarInstancia);
+  if ($("ajuste-exportar")) $("ajuste-exportar").addEventListener("click", exportarInstancia);
+  if ($("crash-log")) $("crash-log").addEventListener("click", () => mostrarDrawer("registro"));
+  if ($("pack-importar")) $("pack-importar").addEventListener("click", () => $("archivo-pack").click());
+  if ($("archivo-pack")) $("archivo-pack").addEventListener("change", importarPack);
   $("ajuste-shaders").addEventListener("change", alternarShaders);
   $("ajuste-gpu").addEventListener("change", guardarGpu);
   $("gpu-detectar").addEventListener("click", () => cargarGpu(true));
@@ -3848,6 +3978,8 @@ async function iniciar() {
     S.java = d.java || [];
     S.configurado = d.configurado !== false;
     S.modo = d.modo || S.ajustes.modo || "guiado";
+    S.dev = Boolean(d.dev);
+    document.body.classList.toggle("dev", S.dev);
     $("jugador-nombre").value = S.ajustes.jugador || "Jugador";
     pintarAvatarJugador(S.ajustes.jugador);
     pintarCuenta(d.cuenta || { estado: "fuera" });
@@ -3867,7 +3999,7 @@ async function iniciar() {
       const inicial = S.instancias.find((i) => i.id === S.ajustes.ultima) || S.instancias[0];
       await seleccionar(inicial.id);
     }
-    setInterval(() => { if (S.activa) mirarSalud(); }, 45000);
+    mostrarDrawer("inicio");
   } catch (e) {
     aviso("sin conexión con el motor", true);
     console.error(e);

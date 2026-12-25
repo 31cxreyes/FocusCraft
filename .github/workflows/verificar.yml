@@ -25,7 +25,7 @@ jobs:
         shell: pwsh
         run: |
           $error.Clear()
-          python -c "import compileall,sys; ok = all([compileall.compile_dir('nucleo', quiet=1), compileall.compile_dir('pruebas', quiet=1), compileall.compile_dir('herramientas', quiet=1), compileall.compile_file('lanzar_cli.py', quiet=1), compileall.compile_file('servidor.py', quiet=1), compileall.compile_file('panel.py', quiet=1)]); sys.exit(0 if ok else 1)"
+          python -c "import compileall,sys; ok = all([compileall.compile_dir('nucleo', quiet=1), compileall.compile_dir('pruebas', quiet=1), compileall.compile_dir('herramientas', quiet=1), compileall.compile_file('lanzar_cli.py', quiet=1), compileall.compile_file('servidor.py', quiet=1)]); sys.exit(0 if ok else 1)"
 
       - name: Pruebas del motor
         shell: pwsh

@@ -19,11 +19,7 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
 
-# Artefactos propios que si viajan: el agente de parada se compila de
-# Agente.java/Cargador.java (en el repo) y pesa 1.3 KB.
-PERMITIDOS = {
-    "herramientas/parada/agente.jar",
-}
+PERMITIDOS = set()
 
 PROHIBIDOS = [
     (r"\.jar$", "archivo .jar (cliente, libreria o mod)"),

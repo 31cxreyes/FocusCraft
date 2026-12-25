@@ -68,10 +68,12 @@
 ## Siguiente
 
 ### Mods y shaders
-- [ ] Instalación de Fabric por instancia.
-- [ ] Descarga de mods desde Modrinth por proyecto y versión.
-- [ ] Iris + Sodium como paquete opcional.
+- [x] Cargadores Fabric, Forge, NeoForge y Quilt por instancia.
+- [x] Descarga de mods desde Modrinth filtrada por versión y cargador.
+- [x] Importar `.mrpack` y zip como instancia nueva.
+- [x] Shaders con Iris/Oculus según cargador; Vanilla queda avisado.
 - [ ] Gestor de shaderpacks con presets de calidad.
+- [ ] Canal de actualizaciones del launcher (todavía no hay feed publicado).
 
 ### Cuenta
 - [ ] Inicio de sesión de Microsoft por código de dispositivo.

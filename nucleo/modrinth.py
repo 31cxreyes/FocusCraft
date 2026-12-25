@@ -43,6 +43,47 @@ def _json(url: str, limite: float = 30.0) -> dict | list:
     raise FalloModrinth(f"sin respuesta de Modrinth: {ultimo}")
 
 
+def buscar(consulta: str, juego: str = "", cargador: str = "",
+           limite: int = 20, tipo: str = "mod") -> list[dict]:
+    """Busqueda publica de Modrinth, filtrada por version y cargador."""
+    facetas: list[list[str]] = []
+    tipo = (tipo or "mod").strip().lower()
+    if tipo in ("mod", "shader", "resourcepack", "modpack"):
+        facetas.append([f"project_type:{tipo}"])
+    if juego:
+        facetas.append([f"versions:{juego}"])
+    if cargador and tipo == "mod":
+        facetas.append([f"categories:{cargador}"])
+    params = {
+        "query": str(consulta or "").strip(),
+        "limit": str(max(1, min(40, int(limite or 20)))),
+        "index": "relevance",
+    }
+    if facetas:
+        params["facets"] = json.dumps(facetas)
+    datos = _json(f"{API}/search?{urllib.parse.urlencode(params)}")
+    if not isinstance(datos, dict):
+        return []
+    hits = datos.get("hits") or []
+    salida = []
+    for hit in hits:
+        if not isinstance(hit, dict):
+            continue
+        salida.append({
+            "id": hit.get("project_id") or hit.get("slug") or "",
+            "slug": hit.get("slug") or "",
+            "titulo": hit.get("title") or hit.get("slug") or "",
+            "descripcion": (hit.get("description") or "")[:240],
+            "autor": hit.get("author") or "",
+            "descargas": int(hit.get("downloads") or 0),
+            "icono": hit.get("icon_url") or "",
+            "categorias": hit.get("categories") or [],
+            "versiones": hit.get("versions") or [],
+            "tipo": hit.get("project_type") or tipo,
+        })
+    return salida
+
+
 def proyecto(ident: str) -> dict:
     return _json(f"{API}/project/{urllib.parse.quote(ident)}")
 

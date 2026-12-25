@@ -38,6 +38,8 @@ class Interruptor(unittest.TestCase):
         props = (self.juego / "config" / shaders.CONFIG).read_text(encoding="utf-8")
         self.assertIn("shaderPack=ComplementaryReimagined_r5.10.1.zip", props)
         self.assertIn("enableShaders=true", props)
+        iris = (self.juego / "config" / shaders.CONFIG_IRIS).read_text(encoding="utf-8")
+        self.assertIn("shaderPack=ComplementaryReimagined_r5.10.1.zip", iris)
 
     def test_apagar_vacia_el_nombre(self):
         self._pack()

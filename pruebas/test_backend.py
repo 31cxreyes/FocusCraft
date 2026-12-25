@@ -1,4 +1,4 @@
-"""El punto de entrada empaquetado despacha launcher y panel."""
+"""El punto de entrada empaquetado despacha el launcher."""
 
 from __future__ import annotations
 
@@ -31,15 +31,12 @@ class Despacho(unittest.TestCase):
         main.assert_called_once_with()
         self.assertEqual(sys.argv[1:], ["--puerto", "0"])
 
-    def test_modo_panel(self):
-        with mock.patch("panel.main", return_value=0) as main:
-            codigo = backend.main(["panel", "--puerto", "0", "--puerto-archivo", "p.txt"])
+    def test_modo_launcher_explicito(self):
+        with mock.patch("servidor.main", return_value=0) as main:
+            codigo = backend.main(["launcher", "--puerto", "0", "--dev"])
         self.assertEqual(codigo, 0)
         main.assert_called_once_with()
-        self.assertEqual(sys.argv[1:], ["--puerto", "0", "--puerto-archivo", "p.txt"])
-
-    def test_ayudante_desconocido(self):
-        self.assertEqual(backend.main(["--ayudante", "no-existe"]), 2)
+        self.assertEqual(sys.argv[1:], ["--puerto", "0", "--dev"])
 
 
 if __name__ == "__main__":

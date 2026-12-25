@@ -21,7 +21,7 @@ _IGNORAR_MIGRACION = shutil.ignore_patterns("*.part", "*.tmp", MARCA_MIGRACION)
 
 
 def raiz_programa() -> Path:
-    """Carpeta con ui/, panel/ y nucleo/ (repo o bundle de PyInstaller)."""
+    """Carpeta con ui/ y nucleo/ (repo o bundle de PyInstaller)."""
     if getattr(sys, "frozen", False):
         base = getattr(sys, "_MEIPASS", None)
         if base:

@@ -51,14 +51,6 @@ class Cola(unittest.TestCase):
         self.assertEqual(datos["lineas"], ["ultima"])
         self.assertGreater(ruta.stat().st_size, registro.TOPE_BYTES)
 
-    def test_servidor_va_a_cache(self):
-        cache = self.raiz / "cache"
-        cache.mkdir()
-        (cache / "servidor.log").write_text("Done (12.5s)! For help\n", encoding="utf-8")
-        datos = registro.leer(self.raiz, "create", "servidor")
-        self.assertTrue(datos["servidor"])
-        self.assertIn("Done", datos["lineas"][-1])
-
     def test_fuente_desconocida(self):
         with self.assertRaises(registro.FalloRegistro):
             registro.leer(self.raiz, "create", "otra")

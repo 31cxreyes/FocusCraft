@@ -1,18 +1,17 @@
 //! Nucleo de Vespera para escritorio y telefono.
 //!
 //! En Windows Tauri abre una ventana sobre WebView2, arranca el backend Python
-//! (`servidor.py` o `panel.py`) en un puerto libre de loopback y lo mata al
-//! cerrar la ventana.
+//! (`servidor.py`) en un puerto libre de loopback y lo mata al cerrar la ventana.
 //!
 //! En Android no hay Python: la app muestra la pantalla de conexion y salta al
 //! servidor de la PC con la clave del telefono.
 //!
 //! Modos de escritorio:
 //!   vespera-escritorio            launcher principal (1320x820)
-//!   vespera-escritorio --panel    panel del servidor (560x720)
+//!   vespera-escritorio --dev      herramientas de desarrollo
 //!
 //! Variables utiles para desarrollo o empaquetado:
-//!   VESPERA_RAIZ      carpeta que contiene servidor.py y panel.py
+//!   VESPERA_RAIZ      carpeta que contiene servidor.py
 //!   VESPERA_PYTHON    ejecutable de Python a usar
 //!   VESPERA_BACKEND   ejecutable empaquetado que reemplaza al script
 
@@ -111,7 +110,6 @@ mod escritorio {
     #[derive(Clone, Copy, Debug)]
     pub enum Modo {
         Launcher,
-        Panel,
     }
 
     struct Ventana {
@@ -124,17 +122,12 @@ mod escritorio {
 
     impl Modo {
         fn desde_args() -> Self {
-            if env::args().any(|a| a == "--panel") {
-                Modo::Panel
-            } else {
-                Modo::Launcher
-            }
+            Modo::Launcher
         }
 
         fn etiqueta(self) -> &'static str {
             match self {
                 Modo::Launcher => "principal",
-                Modo::Panel => "panel",
             }
         }
 
@@ -146,13 +139,6 @@ mod escritorio {
                     alto: 820.0,
                     minimo_ancho: 980.0,
                     minimo_alto: 640.0,
-                },
-                Modo::Panel => Ventana {
-                    titulo: "Nodo — Servidor",
-                    ancho: 560.0,
-                    alto: 720.0,
-                    minimo_ancho: 480.0,
-                    minimo_alto: 600.0,
                 },
             }
         }
@@ -169,7 +155,7 @@ mod escritorio {
     fn raiz_proyecto() -> Option<PathBuf> {
         if let Ok(valor) = env::var("VESPERA_RAIZ") {
             let ruta = PathBuf::from(valor);
-            if ruta.join("servidor.py").is_file() && ruta.join("panel.py").is_file() {
+            if ruta.join("servidor.py").is_file() && ruta.join("nucleo").is_dir() {
                 return Some(ruta);
             }
         }
@@ -187,7 +173,6 @@ mod escritorio {
         for base in bases {
             for ancestro in base.ancestors().take(8) {
                 if ancestro.join("servidor.py").is_file()
-                    && ancestro.join("panel.py").is_file()
                     && ancestro.join("nucleo").is_dir()
                 {
                     return Some(ancestro.to_path_buf());
@@ -286,33 +271,28 @@ mod escritorio {
         let mut comando;
         let descripcion: String;
 
+        let modo_dev = env::args().any(|a| a == "--dev");
         if let Some(empaquetado) = backend_empaquetado() {
             comando = Command::new(&empaquetado);
-            match modo {
-                Modo::Launcher => {
-                    comando.arg("launcher");
-                }
-                Modo::Panel => {
-                    comando.arg("panel");
-                }
-            }
+            let _ = modo;
+            comando.arg("launcher");
             comando.arg("--puerto").arg("0");
             comando.arg("--puerto-archivo").arg(archivo_puerto);
+            if modo_dev {
+                comando.arg("--dev");
+            }
             descripcion = format!("backend empaquetado {}", empaquetado.display());
         } else {
             let raiz = raiz_proyecto().ok_or_else(|| {
                 "falta vespera-backend.exe junto a Vespera.exe. Reinstala Vespera con el instalador. En desarrollo, copia la carpeta completa del proyecto o define VESPERA_RAIZ.".to_string()
             })?;
-            let script = match modo {
-                Modo::Launcher => raiz.join("servidor.py"),
-                Modo::Panel => raiz.join("panel.py"),
-            };
+            let script = raiz.join("servidor.py");
             let python = python_sistema();
             comando = Command::new(&python);
             comando.arg(&script).arg("--puerto").arg("0");
             comando.arg("--puerto-archivo").arg(archivo_puerto);
-            if matches!(modo, Modo::Panel) {
-                comando.arg("--sin-ventana");
+            if modo_dev {
+                comando.arg("--dev");
             }
             descripcion = format!(
                 "python {} ejecutando {}",
@@ -411,10 +391,7 @@ mod escritorio {
             .min_inner_size(ventana.minimo_ancho, ventana.minimo_alto)
             .additional_browser_args("--autoplay-policy=no-user-gesture-required")
             .center();
-        if matches!(modo, Modo::Panel) {
-            let rgba = include_bytes!("../icons/nodo.rgba").to_vec();
-            constructor = constructor.icon(tauri::image::Image::new_owned(rgba, 128, 128))?;
-        }
+        let _ = modo;
         constructor.build()?;
         Ok(())
     }

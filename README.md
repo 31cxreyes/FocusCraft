@@ -42,8 +42,10 @@ quiera y juegue sin pelearse con carpetas.
 - **Asistente de primera vez**: si no hay instancias, guía paso a paso
   (Java, versión, cargador, RAM y nombre) en modo guiado o experto. Se puede
   reabrir desde Ajustes.
-- **Interfaz propia**: ventana nativa Tauri sobre WebView2, barra lateral de
-  iconos, paneles desplegables, tipografía local y fondo intercambiable.
+- **Mods**: busca e instala desde Modrinth filtrado por versión y cargador,
+  prende, apaga o quita jars, e importa `.mrpack` o `.zip` como instancia nueva.
+- **Interfaz propia**: ventana nativa Tauri sobre WebView2, barra lateral,
+  botón Jugar grande, tarjetas de instancia y fondo de atardecer.
 - **Música sin anuncios**: buscador integrado (yt-dlp baja solo a `datos/musica/`
   si falta), cola, favoritos y listas. Usa un solo `<audio>` del WebView para
   gastar poca RAM. Los directos en vivo se filtran porque el reproductor no
@@ -88,8 +90,6 @@ En el repo de desarrollo, doble clic en `escritorio\iniciar-pc.bat` (o en
 `escritorio\target\release\vespera-escritorio.exe`, nombre interno del crate).
 Ahi la ventana puede usar Python y `servidor.py` si todavia no empaquetaste
 el backend.
-
-El panel del servidor se abre con `escritorio\panel-pc.bat`.
 
 Si falta el ejecutable, compilar una vez con `escritorio\compilar.bat`
 (requiere Rust y las herramientas de compilación de Visual Studio).
@@ -137,37 +137,21 @@ Para desarrollar o armar el instalador:
    instancia. En modo experto podés ajustar carpeta y detalles a mano.
 2. Pulsa **Jugar**. La primera vez descarga esa versión, el cargador y, si
    hace falta, su Java. Las siguientes arranca en segundos.
-3. La barra lateral de iconos abre **Instancias**, **Mundos**, **Servidores**,
-   **Mods**, **Registro**, **Música** y **Ajustes**. Cada botón muestra su
-   nombre al pasar el mouse.
-4. En **Ajustes** puedes cambiar versión, RAM, shaders, GPU, o borrar
-   la instancia (va a `datos/papelera`). Desde ahí también se reabre el
-   asistente.
-5. En **Música** buscás canciones, las agregás a la cola, las marcás como
-   favoritas y armás listas. La barra del reproductor queda abajo mientras
-   navegás.
+3. La barra lateral abre **Inicio**, **Instancias**, **Mundos**, **Servidores**,
+   **Mods** y **Ajustes**. En modo experto también aparecen **Registro** y
+   **Música**.
+4. En **Ajustes** cambiás RAM (siempre visible), shaders, fondo y, en experto,
+   versión manual, GPU, resolución y argumentos JVM. Desde ahí también se
+   reabre el asistente y se duplica la instancia.
+5. En **Mods** buscás en Modrinth, instalás con dependencias e importás packs.
 
-Atajos: `Enter` juega, `Esc` cierra el menú desplegable, el modal o el panel.
+Atajos: `Enter` juega, `Esc` cierra el menú de Jugar o el asistente.
 
-### Servidor local para probar
+### Modo de desarrollo
 
-Para probar el launcher contra un servidor propio sin tocar el que ya corre
-con el túnel de playit:
-
-```bat
-jugar-servidor.bat
-python herramientas\jugar-servidor.py --probar
-```
-
-- Si el puerto 25565 ya responde, el script no toca nada: solo informa que el
-  servidor está arriba.
-- Si no está, prepara el dedicado (Forge + mods del servidor), lo prende con
-  la consola conectada y espera a que abra. `Ctrl+C` manda `stop` y guarda el
-  mundo antes de cerrar.
-- Opciones: `--ram 4G` (solo cuando hay que prenderlo), `--limite 300`,
-  `--instancia create`.
-- No inicia ni detiene `playitd`; para jugar con amigos se usa
-  `iniciar-servidor.bat` como siempre.
+Las herramientas internas, como **Probar usuario nuevo**, no se muestran al
+jugador. Para abrirlas: `python servidor.py --dev`, `VESPERA_DEV=1`, o un
+archivo `dev.flag` en `%APPDATA%\Vespera`. La ventana Tauri acepta `--dev`.
 
 ## Estructura
 
@@ -178,28 +162,26 @@ nucleo/java.py       detección de JVMs y descarga de Temurin
 nucleo/instancias.py instancias y ajustes (migra perfiles.json)
 nucleo/cargadores.py listas e instalacion de Vanilla/Forge/NeoForge/Fabric/Quilt
 nucleo/musica.py     busqueda, resolucion de audio y listas (yt-dlp)
-nucleo/dedicado.py   servidor dedicado del paquete Create (prender, parar, mods)
+nucleo/mods.py       listar, prender, apagar e instalar mods de Modrinth
+nucleo/modpacks.py   importar .mrpack y zip como instancia nueva
 nucleo/mundos.py     listar, respaldar, duplicar, borrar e importar mundos
 nucleo/servidores.py leer y escribir servers.dat
 nucleo/nbt.py        lector/escritor NBT propio
 nucleo/estado.py     procesos vivos y latido de servidores
 servidor.py          API local en 127.0.0.1 y estáticos de ui/
-panel.py             API local del panel del servidor
 escritorio/          launcher nativo Tauri/WebView2 (fuente, bats, release)
 escritorio/iniciar-pc.bat  abre el launcher
-escritorio/panel-pc.bat    abre el panel del servidor
 escritorio/servidor-telefono.bat  backend en red local para el telefono
 escritorio/android/  parche reproducible del proyecto Android generado
 escritorio/.cargo/config.toml  alineacion 16 KB del .so en aarch64
 movil/               pantalla de conexion de la app Android
 nucleo/remoto.py     clave, cookie y enlace para el telefono
 lanzar_cli.py        prueba del motor desde consola
-ui/                  HTML, CSS y JS (rail, hero, panel, modal)
+ui/                  HTML, CSS y JS del launcher de PC
 ui/fuentes/          Marcellus, Manrope, JetBrains Mono (no se versionan)
-panel/               HTML, CSS y JS del panel del servidor
 docs/                estilo, arquitectura, legal y hoja de ruta
 pruebas/             pruebas del motor, instancias y protocolo
-herramientas/        revisión previa a publicar, servidor de prueba (jugar-servidor.py)
+herramientas/        revisión previa a publicar e instalador
 %APPDATA%\Vespera     descargas, Java, instancias y partidas (no se versiona)
 ```
 

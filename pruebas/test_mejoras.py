@@ -21,7 +21,6 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from nucleo import instancias, mojang, musica, nbt
-import panel
 import servidor
 
 
@@ -106,38 +105,6 @@ class PruebasHTTPDureza(unittest.TestCase):
             self.assertTrue(servidor._reservar_fase(clave, ("instalando",), "instalando", "c"))
         finally:
             servidor.fases.pop(clave, None)
-
-    def test_panel_rechaza_origen_externo_y_cuerpo_gigante(self):
-        http = ThreadingHTTPServer(("127.0.0.1", 0), panel.Manejador)
-        http.daemon_threads = True
-        threading.Thread(target=http.serve_forever, daemon=True).start()
-        base = f"http://127.0.0.1:{http.server_address[1]}"
-        try:
-            req = urllib.request.Request(
-                base + "/api/detener",
-                data=b"{}",
-                headers={"Content-Type": "application/json", "Origin": "https://evil.example"},
-            )
-            with self.assertRaises(urllib.error.HTTPError) as ctx:
-                urllib.request.urlopen(req, timeout=5)
-            self.assertEqual(ctx.exception.code, 403)
-            ctx.exception.close()
-
-            req2 = urllib.request.Request(
-                base + "/api/detener",
-                data=b"{}",
-                headers={
-                    "Content-Type": "application/json",
-                    "Content-Length": str(panel.CUERPO_MAX + 10),
-                },
-            )
-            with self.assertRaises(urllib.error.HTTPError) as ctx2:
-                urllib.request.urlopen(req2, timeout=5)
-            self.assertEqual(ctx2.exception.code, 400)
-            ctx2.exception.close()
-        finally:
-            http.shutdown()
-            http.server_close()
 
     def test_servidor_rechaza_query_token_en_post(self):
         anterior = servidor.TOKEN
