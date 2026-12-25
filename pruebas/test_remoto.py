@@ -141,7 +141,7 @@ class PuertaBackend(unittest.TestCase):
         self.assertIn(remoto.COOKIE, cookie)
         estado, _, cuerpo = self.abrir("/", cabeceras={"Cookie": cookie.split(";", 1)[0]})
         self.assertEqual(estado, 200)
-        self.assertIn(b"FocusCraft", cuerpo)
+        self.assertIn(b"Vespera", cuerpo)
 
     def test_post_con_cookie_llega_al_router(self):
         estado, _, cuerpo = self.abrir(

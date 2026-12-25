@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Vespera">
+  <rect x="1" y="1" width="30" height="30" rx="8" fill="#0a0a0a"/>
+  <rect x="2" y="2" width="28" height="28" rx="7" fill="none" stroke="#f2f0ec" stroke-opacity=".18"/>
+  <path d="M7.6 11.4h3.5L16 21.2l4.9-9.8h3.5L17.3 25h-2.6L7.6 11.4Z" fill="#f2f0ec"/>
+  <path d="M16 3.5c.42 2.35 1.45 3.4 3.8 3.85-2.35.45-3.38 1.5-3.8 3.85-.42-2.35-1.45-3.4-3.8-3.85 2.35-.45 3.38-1.5 3.8-3.85Z" fill="#c2181b"/>
+</svg>

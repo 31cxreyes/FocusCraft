@@ -7,11 +7,12 @@ rem El backend Python lo arranca y lo apaga el propio ejecutable.
 
 set "EXE=%~dp0target\release\focuscraft-escritorio.exe"
 if not exist "%EXE%" set "EXE=%~dp0target\debug\focuscraft-escritorio.exe"
+if not exist "%EXE%" set "EXE=%~dp0..\Vespera.exe"
 if not exist "%EXE%" set "EXE=%~dp0..\FocusCraft.exe"
 
 if not exist "%EXE%" (
-  echo Falta FocusCraft.exe o compilar la ventana Tauri.
-  echo Si tienes el zip, ejecuta FocusCraft.exe o INICIAR.bat de la raiz.
+  echo Falta Vespera.exe o compilar la ventana Tauri.
+  echo Si tienes el zip, ejecuta Vespera.exe o INICIAR.bat de la raiz.
   pause
   exit /b 1
 )

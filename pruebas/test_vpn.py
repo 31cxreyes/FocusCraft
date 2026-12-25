@@ -117,6 +117,28 @@ class ProtonGuion(unittest.TestCase):
         for prohibido in ("stop-process", "stop-service", "taskkill", "kill", "sc.exe"):
             self.assertNotIn(prohibido, bajo)
 
+    def test_guion_encuentra_oculta_y_restaura_la_ventana(self):
+        guion = vpn.GUION_PROTON
+        for pieza in ("EnumWindows", "GetWindowThreadProcessId", "ShowWindow",
+                      "SetForegroundWindow", "IsWindowVisible", "GetWindowRect",
+                      "ConnectionCardDisconnectButton", "ProtectionTitle",
+                      "ConnectionCardConnectButton", "TogglePattern"):
+            self.assertIn(pieza, guion)
+        self.assertIn("ShowWindow($hwnd, 9)", guion)
+        self.assertIn("ShowWindow($hwnd, 0)", guion)
+        self.assertIn("$opened = -not $win.Visible", guion)
+
+    def test_guion_no_usa_legacy_accessible(self):
+        self.assertNotIn("LegacyIAccessiblePattern", vpn.GUION_PROTON)
+        self.assertNotIn("LegacyIAccessible", vpn.GUION_PROTON)
+
+    def test_guion_confirma_por_estado_y_boton(self):
+        guion = vpn.GUION_PROTON
+        self.assertIn("function Test-Desconectado", guion)
+        self.assertIn("function Wait-Disconnected", guion)
+        self.assertIn("function Find-ConnectionButton", guion)
+        self.assertIn("$confirmado = Wait-Disconnected $hwnd 25", guion)
+
     def test_modulo_sin_cierres_de_procesos_ni_servicios(self):
         fuente = Path(vpn.__file__).read_text(encoding="utf-8").lower()
         for prohibido in ("taskkill", "stop-process", "stop-service", "sc.exe", "sc stop"):

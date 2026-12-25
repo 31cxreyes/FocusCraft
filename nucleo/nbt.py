@@ -4,7 +4,7 @@ Minecraft guarda el nombre de un mundo, la lista de servidores y las partidas
 en archivos NBT comprimidos con gzip. Sin leerlos, un launcher no puede mostrar
 nada real: tendria que abrir el juego para saber que mundos existen.
 
-Implementa lectura y escritura de los once tipos de etiqueta. Se usa para
+Implementa lectura y escritura de los doce tipos de etiqueta. Se usa para
 level.dat (lectura) y servers.dat (lectura y escritura).
 """
 
@@ -28,6 +28,9 @@ COMPOUND = 0x0A
 INT_ARRAY = 0x0B
 LONG_ARRAY = 0x0C
 
+MAX_PROFUNDIDAD = 128
+MAX_ELEMENTOS = 1_000_000
+
 
 # --------------------------------------------------------------------------
 # lectura
@@ -38,8 +41,8 @@ class Lector:
         self.pos = 0
 
     def _tomar(self, cuantos: int) -> bytes:
-        if self.pos + cuantos > len(self.crudo):
-            raise ValueError("NBT truncado")
+        if cuantos < 0 or self.pos + cuantos > len(self.crudo):
+            raise ValueError("NBT truncado o longitud invalida")
         trozo = self.crudo[self.pos:self.pos + cuantos]
         self.pos += cuantos
         return trozo
@@ -48,11 +51,19 @@ class Lector:
         tam = struct.calcsize(formato)
         return struct.unpack(formato, self._tomar(tam))[0]
 
+    def _cantidad(self) -> int:
+        cuantos = self._numero(">i")
+        if cuantos < 0 or cuantos > MAX_ELEMENTOS:
+            raise ValueError(f"longitud NBT invalida: {cuantos}")
+        return cuantos
+
     def _texto(self) -> str:
         largo = self._numero(">H")
         return self._tomar(largo).decode("utf-8", "replace")
 
-    def etiqueta(self, tipo: int):
+    def etiqueta(self, tipo: int, profundidad: int = 0):
+        if profundidad > MAX_PROFUNDIDAD:
+            raise ValueError("NBT demasiado anidado")
         if tipo == BYTE:
             return self._numero(">b")
         if tipo == SHORT:
@@ -66,13 +77,13 @@ class Lector:
         if tipo == DOUBLE:
             return self._numero(">d")
         if tipo == BYTE_ARRAY:
-            return self._tomar(self._numero(">i"))
+            return self._tomar(self._cantidad())
         if tipo == STRING:
             return self._texto()
         if tipo == LIST:
             dentro = self._numero(">b")
-            cuantos = self._numero(">i")
-            return [self.etiqueta(dentro) for _ in range(cuantos)]
+            cuantos = self._cantidad()
+            return [self.etiqueta(dentro, profundidad + 1) for _ in range(cuantos)]
         if tipo == COMPOUND:
             salida = {}
             while True:
@@ -80,12 +91,12 @@ class Lector:
                 if clase == FIN:
                     return salida
                 nombre = self._texto()
-                salida[nombre] = self.etiqueta(clase)
+                salida[nombre] = self.etiqueta(clase, profundidad + 1)
         if tipo == INT_ARRAY:
-            cuantos = self._numero(">i")
+            cuantos = self._cantidad()
             return list(struct.unpack(f">{cuantos}i", self._tomar(4 * cuantos)))
         if tipo == LONG_ARRAY:
-            cuantos = self._numero(">i")
+            cuantos = self._cantidad()
             return list(struct.unpack(f">{cuantos}q", self._tomar(8 * cuantos)))
         raise ValueError(f"tipo NBT desconocido: {tipo}")
 
@@ -131,6 +142,10 @@ def _cuerpo(tipo: int, valor) -> bytes:
         return _texto(valor)
     if tipo == BYTE_ARRAY:
         return struct.pack(">i", len(valor)) + valor
+    if tipo == INT_ARRAY:
+        return struct.pack(">i", len(valor)) + struct.pack(f">{len(valor)}i", *valor)
+    if tipo == LONG_ARRAY:
+        return struct.pack(">i", len(valor)) + struct.pack(f">{len(valor)}q", *valor)
     if tipo == COMPOUND:
         trozos = bytearray()
         for clave, (clase, contenido) in valor.items():

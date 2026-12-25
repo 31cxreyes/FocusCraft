@@ -10,13 +10,16 @@ Cadena: device code -> Xbox Live -> XSTS -> Minecraft -> perfil y derechos.
 
 from __future__ import annotations
 
+import base64
 import json
+import os
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import warnings
 from pathlib import Path
 
 CLIENTE = ""              # se puede fijar aquí al publicar, o en datos/cliente_ms.txt
@@ -50,6 +53,65 @@ def _cliente(datos: Path) -> str:
     except OSError:
         texto = ""
     return texto or CLIENTE
+
+
+# --------------------------------------------------------------------------
+# tokens en disco: DPAPI en Windows, texto si el sistema no lo permite
+# --------------------------------------------------------------------------
+def _dpapi(datos: bytes, proteger: bool) -> bytes | None:
+    if os.name != "nt" or not datos:
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _Blob(ctypes.Structure):
+            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.c_void_p)]
+
+        def _armar(crudo: bytes):
+            bufer = ctypes.create_string_buffer(crudo, len(crudo))
+            return _Blob(len(crudo), ctypes.cast(bufer, ctypes.c_void_p)), bufer
+
+        entrada, _a = _armar(datos)
+        salida = _Blob()
+        crypt32 = ctypes.windll.crypt32
+        kernel32 = ctypes.windll.kernel32
+        if proteger:
+            ok = crypt32.CryptProtectData(ctypes.byref(entrada), "Vespera", None, None,
+                                          None, 0x01, ctypes.byref(salida))
+        else:
+            ok = crypt32.CryptUnprotectData(ctypes.byref(entrada), None, None, None,
+                                            None, 0x01, ctypes.byref(salida))
+        if not ok:
+            return None
+        try:
+            return ctypes.string_at(salida.pbData, salida.cbData)
+        finally:
+            kernel32.LocalFree(salida.pbData)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _cifrar(texto: str) -> str:
+    if not texto:
+        return ""
+    sellado = _dpapi(texto.encode("utf-8"), True)
+    if sellado is None:
+        return texto
+    return "dpapi:" + base64.b64encode(sellado).decode("ascii")
+
+
+def _descifrar(guardado: str) -> str:
+    if not guardado:
+        return ""
+    if not guardado.startswith("dpapi:"):
+        return guardado
+    try:
+        crudo = base64.b64decode(guardado[6:].encode("ascii"))
+    except (ValueError, TypeError):
+        return ""
+    claro = _dpapi(crudo, False)
+    return claro.decode("utf-8", "replace") if claro is not None else ""
 
 
 def _http(metodo: str, url: str, cuerpo: dict | None = None,
@@ -92,7 +154,8 @@ class Cuenta:
         self.datos = Path(datos)
         self.ruta = Path(datos) / ARCHIVO
         self.cliente = _cliente(self.datos)
-        self.cerrojo = threading.Lock()
+        self.cerrojo = threading.RLock()
+        self._renovando = threading.Lock()
         self.perfil: dict = {}
         self.xuid = ""
         self.mc_token = ""
@@ -115,24 +178,60 @@ class Cuenta:
             return
         if not isinstance(guardado, dict):
             return
-        self.perfil = guardado.get("perfil") or {}
+        self.perfil = guardado.get("perfil") if isinstance(guardado.get("perfil"), dict) else {}
         self.xuid = str(guardado.get("xuid", ""))
-        self.mc_token = str(guardado.get("mc_token", ""))
+        if guardado.get("mc_token_cifrado"):
+            self.mc_token = _descifrar(str(guardado["mc_token_cifrado"]))
+        elif guardado.get("mc_token"):
+            self.mc_token = str(guardado["mc_token"])
+        if guardado.get("ms_refresh_cifrado"):
+            self.ms_refresh = _descifrar(str(guardado["ms_refresh_cifrado"]))
+        elif guardado.get("ms_refresh"):
+            self.ms_refresh = str(guardado["ms_refresh"])
         self.mc_expira = float(guardado.get("mc_expira", 0) or 0)
-        self.ms_refresh = str(guardado.get("ms_refresh", ""))
         if self.perfil.get("nombre") and self.ms_refresh:
             self.estado = "listo"
 
     def _guardar(self) -> None:
-        self.ruta.parent.mkdir(parents=True, exist_ok=True)
-        datos = {
-            "perfil": self.perfil,
-            "xuid": self.xuid,
-            "mc_token": self.mc_token,
-            "mc_expira": self.mc_expira,
-            "ms_refresh": self.ms_refresh,
-        }
-        self.ruta.write_text(json.dumps(datos, indent=2), encoding="utf-8")
+        with self.cerrojo:
+            self.ruta.parent.mkdir(parents=True, exist_ok=True)
+            token = _cifrar(self.mc_token)
+            refresco = _cifrar(self.ms_refresh)
+            datos = {
+                "perfil": self.perfil,
+                "xuid": self.xuid,
+                "mc_expira": self.mc_expira,
+            }
+            # si el sistema cifra, el token no queda en claro ni en disco
+            en_claro = False
+            if token.startswith("dpapi:"):
+                datos["mc_token_cifrado"] = token
+            elif self.mc_token:
+                datos["mc_token"] = self.mc_token
+                en_claro = True
+            if refresco.startswith("dpapi:"):
+                datos["ms_refresh_cifrado"] = refresco
+            elif self.ms_refresh:
+                datos["ms_refresh"] = self.ms_refresh
+                en_claro = True
+            if en_claro:
+                warnings.warn(
+                    "DPAPI no disponible; cuenta.json se guardará sin cifrar (permisos restringidos)",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+            temporal = self.ruta.with_name(
+                f"{self.ruta.name}.{os.getpid()}.{threading.get_ident()}.{time.time_ns()}.tmp")
+            try:
+                temporal.write_text(json.dumps(datos, indent=2), encoding="utf-8")
+                if os.name != "nt":
+                    try:
+                        os.chmod(temporal, 0o600)
+                    except OSError:
+                        pass
+                temporal.replace(self.ruta)
+            finally:
+                temporal.unlink(missing_ok=True)
 
     # ------------------------------------------------------------- estado
     def resumen(self) -> dict:
@@ -314,22 +413,32 @@ class Cuenta:
         return self._renovar()
 
     def _renovar(self) -> str:
-        with self.cerrojo:
-            refresco = self.ms_refresh
-        if not refresco:
-            return ""
-        try:
-            tokens = _http("POST", f"{BASE}/token", {
-                "grant_type": "refresh_token",
-                "client_id": self.cliente,
-                "refresh_token": refresco,
-                "scope": AMBITO,
-            }, forma=True)
-            self._entrar(str(tokens.get("access_token", "")),
-                         str(tokens.get("refresh_token", refresco)))
-        except FalloCuenta as fallo:
+        # un solo hilo renueva; los demas esperan y recogen el token nuevo
+        with self._renovando:
             with self.cerrojo:
-                self.estado, self.motivo = "error", str(fallo)
-                self.mc_token, self.mc_expira = "", 0.0
-            return ""
-        return self.mc_token
+                if self.mc_token and self.mc_expira - MARGEN > time.time():
+                    return self.mc_token
+                refresco = self.ms_refresh
+                cliente = self.cliente
+            if not refresco:
+                return ""
+            try:
+                tokens = _http("POST", f"{BASE}/token", {
+                    "grant_type": "refresh_token",
+                    "client_id": cliente,
+                    "refresh_token": refresco,
+                    "scope": AMBITO,
+                }, forma=True)
+                self._entrar(str(tokens.get("access_token", "")),
+                             str(tokens.get("refresh_token", refresco)))
+            except FalloCuenta as fallo:
+                with self.cerrojo:
+                    self.estado, self.motivo = "error", str(fallo)
+                    self.mc_token, self.mc_expira = "", 0.0
+                    try:
+                        self._guardar()
+                    except OSError:
+                        pass
+                return ""
+            with self.cerrojo:
+                return self.mc_token

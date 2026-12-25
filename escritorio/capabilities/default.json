@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "Permisos base de las ventanas de FocusCraft",
+  "description": "Permisos base de las ventanas de Vespera",
   "windows": ["main", "principal", "panel"],
   "permissions": ["core:default"]
 }

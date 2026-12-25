@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import socket
 import struct
 import subprocess
+import threading
 import time
 import zlib
 
@@ -321,27 +323,82 @@ def _plano(descripcion) -> str:
 
 
 class Procesos:
-    """Recuerda que perfiles estan corriendo y con que PID."""
+    """Recuerda que instancias estan corriendo y con que PID.
+
+    `reservar` aparta el nombre antes de que el hilo de arranque tenga el
+    proceso: asi dos clics seguidos en Jugar no lanzan dos juegos.
+    """
 
     def __init__(self) -> None:
         self.vivos: dict[str, subprocess.Popen] = {}
+        self.reservados: set[str] = set()
+        self.cerrojo = threading.Lock()
+
+    def reservar(self, ident: str) -> bool:
+        with self.cerrojo:
+            if ident in self.reservados:
+                return False
+            proceso = self.vivos.get(ident)
+            if proceso is not None and proceso.poll() is None:
+                return False
+            self.reservados.add(ident)
+            return True
+
+    def liberar(self, ident: str) -> None:
+        with self.cerrojo:
+            self.reservados.discard(ident)
 
     def guardar(self, ident: str, proceso: subprocess.Popen) -> None:
-        self.vivos[ident] = proceso
+        with self.cerrojo:
+            self.vivos[ident] = proceso
+            self.reservados.discard(ident)
 
     def estado(self, ident: str) -> dict:
-        proceso = self.vivos.get(ident)
+        with self.cerrojo:
+            proceso = self.vivos.get(ident)
+            reservado = ident in self.reservados
         if proceso is None:
+            if reservado:
+                return {"corriendo": True, "arrancando": True}
             return {"corriendo": False}
         codigo = proceso.poll()
         if codigo is not None:
-            del self.vivos[ident]
+            with self.cerrojo:
+                if self.vivos.get(ident) is proceso:
+                    del self.vivos[ident]
             return {"corriendo": False, "codigo": codigo}
         return {"corriendo": True, "pid": proceso.pid, "desde": proceso.pid}
 
-    def matar(self, ident: str) -> bool:
-        proceso = self.vivos.get(ident)
+    def matar(self, ident: str, espera: float = 6.0) -> bool:
+        """Pide cerrar el juego como si el jugador cerrara la ventana.
+
+        En Windows `terminate()` es un asesinato seco; primero se manda
+        taskkill sin /F (WM_CLOSE) y solo si no sale en `espera` segundos se
+        fuerza. Asi el mundo alcanza a guardarse.
+        """
+        with self.cerrojo:
+            proceso = self.vivos.get(ident)
         if proceso is None or proceso.poll() is not None:
             return False
-        proceso.terminate()
+        if os.name == "nt":
+            try:
+                subprocess.run(["taskkill", "/PID", str(proceso.pid)],
+                               capture_output=True, timeout=8,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except (OSError, subprocess.SubprocessError):
+                pass
+        else:
+            try:
+                proceso.terminate()
+            except OSError:
+                pass
+        try:
+            proceso.wait(timeout=max(0.1, espera))
+            return True
+        except subprocess.TimeoutExpired:
+            pass
+        try:
+            proceso.kill()
+        except OSError:
+            return False
         return True

@@ -3,13 +3,15 @@
 @font-face { font-family: "JetBrains Mono"; src: url("/fuentes/JetBrainsMono.ttf") format("truetype-variations"); font-weight: 100 800; font-display: swap; }
 
 :root {
-  --papel: #f2f0ec;
-  --tinta: #0a0a0a;
-  --gris: #6b6b6b;
-  --sangre: #c2181b;
-  --verde: #1f7a4d;
+  --papel: #ece7dc;
+  --tinta: #161b1a;
+  --gris: #6c6a60;
+  --sangre: #b4552c;
+  --verde: #2f7d5a;
   --ambar: #a97517;
-  --humo: rgba(10, 10, 10, 0.12);
+  --bronce: #8a6a3a;
+  --noche: #1c2422;
+  --humo: rgba(22, 27, 26, 0.13);
   --serif: "Marcellus", "Times New Roman", serif;
   --texto: "Manrope", "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono", "Consolas", monospace;
@@ -39,6 +41,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   padding: 0 26px; border-bottom: 1px solid var(--humo);
 }
 .marca { display: flex; align-items: center; gap: 8px; }
+.marca-simbolo { width: 22px; height: 22px; flex: none; display: block; }
 .punto {
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--gris); box-shadow: 0 0 0 3px rgba(107,107,107,0.12);

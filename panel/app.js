@@ -1,4 +1,4 @@
-// FocusCraft · panel del servidor. Todo pasa por control.py vía panel.py.
+// Nodo · panel del servidor. Todo pasa por control.py vía panel.py.
 
 const $ = (id) => document.getElementById(id);
 const FASE = { apagado: "APAGADO", arrancando: "ARRANCANDO", arriba: "ARRIBA", deteniendo: "DETENIENDO" };

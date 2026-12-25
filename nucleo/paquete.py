@@ -1,8 +1,9 @@
 """Paquete Create: la lista cerrada de mods, resuelta y bajada sola.
 
 Cada instancia guarda mods/paquete.json con lo que tiene puesto. Reinstalar es
-idempotente: los jars ya verificados no se vuelven a bajar y los que sobran se
-retiran para que no choquen entre versiones.
+idempotente: los jars ya verificados no se vuelven a bajar y solo se retiran
+los que el paquete habia puesto antes y ya no estan en la lista. Los mods que
+el jugador agrego a mano no se tocan.
 """
 
 from __future__ import annotations
@@ -169,8 +170,13 @@ def instalar(raiz: Path, juego: Path, decir=None) -> dict:
         raise modrinth.FalloModrinth("faltaron mods:\n" + "\n".join(fallos[:8]))
 
     nombres = {r["archivo"] for r in registros}
+    anteriores = {
+        str(m.get("archivo", ""))
+        for m in leer(juego).get("mods", [])
+        if isinstance(m, dict)
+    }
     for jar in carpeta.glob("*.jar"):
-        if jar.name not in nombres:
+        if jar.name in anteriores and jar.name not in nombres:
             jar.unlink(missing_ok=True)
 
     datos = {

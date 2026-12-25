@@ -1,4 +1,4 @@
-# FocusCraft
+# Vespera
 
 Launcher de escritorio para Minecraft: Java Edition. Motor propio, sin
 dependencias externas, pensado para que cualquiera instale la versión que
@@ -11,9 +11,9 @@ quiera y juegue sin pelearse con carpetas.
 
 ## Descargar
 
-- **Launcher para Windows x64**: [FocusCraft-Launcher-Windows-x64.zip](https://github.com/31cxreyes/FocusCraft/releases/download/v0.1.0/FocusCraft-Launcher-Windows-x64.zip) (2.91 MB). Descomprimir en una carpeta fija y doble clic en **`FocusCraft.exe`** (o en `INICIAR.bat`). El ejecutable ya viene compilado en la raíz del zip.
+- **Launcher para Windows x64**: [FocusCraft-Launcher-Windows-x64.zip](https://github.com/31cxreyes/FocusCraft/releases/download/v0.1.0/FocusCraft-Launcher-Windows-x64.zip) (2.91 MB). Descomprimir en una carpeta fija y doble clic en **`Vespera.exe`** (o en `INICIAR.bat`; si venís de un zip anterior, `FocusCraft.exe`). El ejecutable ya viene compilado en la raíz del zip.
 - **Python 3.15.3 para Windows x64** (requisito): [python-3.15.3-amd64.exe](https://www.python.org/ftp/python/3.15.3/python-3.15.3-amd64.exe). En el instalador marcar **Add python.exe to PATH** y pulsar **Install Now**. Comprobar con `python --version` en `cmd`.
-- Código fuente: [github.com/31cxreyes/FocusCraft](https://github.com/31cxreyes/FocusCraft).
+- Código fuente: [github.com/31cxreyes/FocusCraft](https://github.com/31cxreyes/FocusCraft) (repositorio histórico; el producto ahora se llama **Vespera**).
 
 ---
 
@@ -35,8 +35,22 @@ quiera y juegue sin pelearse con carpetas.
   entra directo a un mundo y desde Servidores se conecta directo con
   `--quickPlay*` de Mojang.
 - **Nombre de jugador** configurable, con UUID offline determinista.
-- **Interfaz propia**: ventana nativa Tauri sobre WebView2, tipografía local,
-  fondo intercambiable.
+- **Cargadores**: Vanilla, Forge, NeoForge, Fabric y Quilt para cualquier
+  versión de Minecraft. El asistente lista las versiones disponibles de cada
+  uno y el instalador oficial se encarga del resto.
+- **Asistente de primera vez**: si no hay instancias, guía paso a paso
+  (Java, versión, cargador, RAM y nombre) en modo guiado o experto. Se puede
+  reabrir desde Ajustes.
+- **Interfaz propia**: ventana nativa Tauri sobre WebView2, barra lateral de
+  iconos, paneles desplegables, tipografía local y fondo intercambiable.
+- **Música sin anuncios**: buscador integrado (yt-dlp baja solo a `datos/musica/`
+  si falta), cola, favoritos y listas. Usa un solo `<audio>` del WebView para
+  gastar poca RAM. Los directos en vivo se filtran porque el reproductor no
+  soporta HLS.
+- **Spotify +**: pestaña extra en Música para pegar enlaces o buscar canciones,
+  álbumes, playlists y artistas de Spotify (metadatos públicos, sin cuenta).
+  El audio se mapea a la mejor coincidencia de YouTube y suena en el mismo
+  reproductor, sin anuncios.
 
 ## Qué no hace
 
@@ -56,6 +70,8 @@ quiera y juegue sin pelearse con carpetas.
 | Instancias, mundos y servidores | Funcionando |
 | Interfaz (rail, hero, panel, modal) | Funcionando |
 | App Android (control remoto por Wi-Fi) | Funcionando |
+| Spotify + (enlaces, búsqueda y playlists) | Funcionando |
+| Spotify + (enlaces, b?squeda y playlists) | Funcionando |
 | Fabric + Iris + Sodium | Pendiente |
 | Cuenta Microsoft (build pública) | Pendiente |
 
@@ -63,13 +79,13 @@ Probado en este equipo: 26.3 (Java 25), 1.20.6 (Java 21) y 1.8.9 (Java 8).
 
 ## Cómo se abre
 
-En el zip publicado, doble clic en `FocusCraft.exe` (raíz de la carpeta
+En el zip publicado, doble clic en `Vespera.exe` (raíz de la carpeta
 descomprimida) o en `INICIAR.bat`, que hace lo mismo. La ventana Tauri abre el
 launcher y arranca su backend Python en un puerto libre de loopback; al
 cerrarla se apaga ese backend.
 
 En el repo de desarrollo, doble clic en `escritorio\iniciar-pc.bat` (o en
-`escritorio\target\release\focuscraft-escritorio.exe`).
+`escritorio\target\release\focuscraft-escritorio.exe`, nombre interno del crate).
 
 El panel del servidor se abre con `escritorio\panel-pc.bat`.
 
@@ -90,7 +106,7 @@ de `ui/` contra el backend de la PC; no ejecuta Minecraft en el teléfono.
 
 1. En la PC: doble clic en `escritorio\servidor-telefono.bat`. Exige clave y
    muestra el enlace `http://IP-DE-TU-PC:8765/?token=...`.
-2. En el teléfono: abrir la app FocusCraft, escribir la dirección de la PC y la
+2. En el teléfono: abrir la app Vespera, escribir la dirección de la PC y la
    clave que muestra la consola, y pulsar **Conectar**.
 3. La app guarda la cookie de sesión y muestra el launcher completo.
 
@@ -108,15 +124,42 @@ PC en loopback sigue entrando sin clave. Detalles de compilación del APK en
 
 ## Uso
 
-1. Crea una instancia con **+ Nueva instancia**, elige versión y nombre.
-2. Pulsa **Jugar**. La primera vez descarga esa versión y, si hace falta, su
-   Java. Las siguientes arranca en segundos.
-3. En el panel derecho están **Mundos**, **Servidores** y **Ajustes** de la
-   instancia activa.
-4. En **Ajustes** puedes cambiar versión, RAM y otros ajustes, o borrar
-   la instancia (va a `datos/papelera`).
+1. La primera vez se abre el asistente: revisa Java, elige versión y cargador
+   (Vanilla, Forge, NeoForge, Fabric o Quilt), poné nombre y RAM, y creá la
+   instancia. En modo experto podés ajustar carpeta y detalles a mano.
+2. Pulsa **Jugar**. La primera vez descarga esa versión, el cargador y, si
+   hace falta, su Java. Las siguientes arranca en segundos.
+3. La barra lateral de iconos abre **Instancias**, **Mundos**, **Servidores**,
+   **Mods**, **Registro**, **Música** y **Ajustes**. Cada botón muestra su
+   nombre al pasar el mouse.
+4. En **Ajustes** puedes cambiar versión, RAM, shaders, GPU, o borrar
+   la instancia (va a `datos/papelera`). Desde ahí también se reabre el
+   asistente.
+5. En **Música** buscás canciones, las agregás a la cola, las marcás como
+   favoritas y armás listas. La barra del reproductor queda abajo mientras
+   navegás.
 
-Atajos: `Enter` juega, `Esc` cierra el menú desplegable, el modal o la ventana.
+Atajos: `Enter` juega, `Esc` cierra el menú desplegable, el modal o el panel.
+
+### Servidor local para probar
+
+Para probar el launcher contra un servidor propio sin tocar el que ya corre
+con el túnel de playit:
+
+```bat
+jugar-servidor.bat
+python herramientas\jugar-servidor.py --probar
+```
+
+- Si el puerto 25565 ya responde, el script no toca nada: solo informa que el
+  servidor está arriba.
+- Si no está, prepara el dedicado (Forge + mods del servidor), lo prende con
+  la consola conectada y espera a que abra. `Ctrl+C` manda `stop` y guarda el
+  mundo antes de cerrar.
+- Opciones: `--ram 4G` (solo cuando hay que prenderlo), `--limite 300`,
+  `--instancia create`.
+- No inicia ni detiene `playitd`; para jugar con amigos se usa
+  `iniciar-servidor.bat` como siempre.
 
 ## Estructura
 
@@ -125,6 +168,9 @@ nucleo/mojang.py     manifiesto, descargas, reglas, classpath, arranque
 nucleo/catalogo.py   catálogo de versiones y Java que pide cada una
 nucleo/java.py       detección de JVMs y descarga de Temurin
 nucleo/instancias.py instancias y ajustes (migra perfiles.json)
+nucleo/cargadores.py listas e instalacion de Vanilla/Forge/NeoForge/Fabric/Quilt
+nucleo/musica.py     busqueda, resolucion de audio y listas (yt-dlp)
+nucleo/dedicado.py   servidor dedicado del paquete Create (prender, parar, mods)
 nucleo/mundos.py     listar, respaldar, duplicar, borrar e importar mundos
 nucleo/servidores.py leer y escribir servers.dat
 nucleo/nbt.py        lector/escritor NBT propio
@@ -145,7 +191,7 @@ ui/fuentes/          Marcellus, Manrope, JetBrains Mono (no se versionan)
 panel/               HTML, CSS y JS del panel del servidor
 docs/                estilo, arquitectura, legal y hoja de ruta
 pruebas/             pruebas del motor, instancias y protocolo
-herramientas/        revisión previa a publicar
+herramientas/        revisión previa a publicar, servidor de prueba (jugar-servidor.py)
 datos/               descargas, Java, instancias y partidas (no se versiona)
 ```
 

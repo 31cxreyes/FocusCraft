@@ -19,7 +19,7 @@ from . import java
 from .mojang import Version, traer
 
 MAVEN = "https://maven.minecraftforge.net/net/minecraftforge/forge"
-AGENTE = "FocusCraft/1.0"
+AGENTE = "Vespera/1.0"
 MC = "1.20.1"
 FORGE = "47.4.28"
 JAVA = 17

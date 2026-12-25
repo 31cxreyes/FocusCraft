@@ -1,8 +1,12 @@
 """Salud del servidor: una sola llamada que dice si el mundo esta arriba.
 
 La interfaz lo muestra arriba del boton Jugar. Todo es de solo lectura: pinge
-el puerto local, mira si el agente de playit esta corriendo y lee la ultima
-linea del log. Nunca arranca ni detiene nada.
+el puerto local, si hay tunel configurado pinge el tunel y mira si el agente
+de playit esta corriendo, y lee la ultima linea del log. Nunca arranca ni
+detiene nada.
+
+Las direcciones salen de los ajustes de la instancia (servidor_local y tunel);
+aqui no hay ninguna direccion personal clavada.
 """
 
 from __future__ import annotations
@@ -15,10 +19,10 @@ from pathlib import Path
 
 from . import estado
 
-DIRECCION = "cried-opening.tun.ply.gg"
 LOCAL = "localhost:25565"
-PUERTO = 25565
 AGENTE = "playitd.exe"
+CACHE_SEGUNDOS = 5.0
+_cache: dict[tuple[str, str], tuple[float, dict]] = {}
 
 
 def agente_corriendo() -> bool:
@@ -60,24 +64,55 @@ def _hora(linea: str) -> str:
     return encontrado.group(1) if encontrado else ""
 
 
-def panorama(raiz: Path, direccion: str = DIRECCION) -> dict:
+def _ajustes_de(ajustes: dict | None) -> tuple[str, str]:
+    datos = ajustes or {}
+    local = str(datos.get("servidor_local") or LOCAL).strip() or LOCAL
+    tunel = str(datos.get("tunel") or "").strip()
+    return local, tunel
+
+
+def panorama(raiz: Path, direccion: str | None = None, ajustes: dict | None = None,
+             forzar: bool = False) -> dict:
     """Estado del mundo local, del tunel y del agente, sin bloquear mucho."""
     raiz = Path(raiz)
-    local = estado.latido(LOCAL, limite=2.5)
+    local_dir, tunel = _ajustes_de(ajustes)
+    if direccion:
+        tunel = str(direccion).strip()
+
+    llave = (local_dir, tunel)
+    ahora = time.time()
+    guardado = _cache.get(llave)
+    if guardado and not forzar and ahora < guardado[0]:
+        return dict(guardado[1])
+
+    local = estado.latido(local_dir, limite=2.5)
+    lejano = estado.latido(tunel, limite=2.5) if tunel else {"online": False}
     log = raiz / "cache" / "servidor.log"
     ultima = _ultima_linea(log)
-    return {
+    configurado = bool(tunel)
+    datos = {
         "local": {
+            "direccion": local_dir,
             "online": bool(local.get("online")),
             "jugadores": local.get("jugadores", 0),
             "maximo": local.get("maximo", 0),
             "ms": local.get("ms", 0),
         },
-        "tunel": {"direccion": direccion},
-        "agente": {"corriendo": _proceso(AGENTE)},
+        "tunel": {
+            "direccion": tunel,
+            "configurado": configurado,
+            "online": bool(lejano.get("online")),
+            "ms": lejano.get("ms", 0),
+        },
+        "agente": {
+            "corriendo": _proceso(AGENTE) if configurado else False,
+            "configurado": configurado,
+        },
         "log": {"linea": ultima[:160], "hora": _hora(ultima)},
-        "revisado": int(time.time()),
+        "revisado": int(ahora),
     }
+    _cache[llave] = (ahora + CACHE_SEGUNDOS, datos)
+    return dict(datos)
 
 
 def resumen(datos: dict) -> str:
@@ -85,6 +120,7 @@ def resumen(datos: dict) -> str:
     if not local.get("online"):
         return "servidor apagado"
     texto = f"servidor arriba · {local.get('jugadores', 0)}/{local.get('maximo', 0)}"
-    if not (datos.get("agente") or {}).get("corriendo"):
+    agente = datos.get("agente") or {}
+    if agente.get("configurado", True) and not agente.get("corriendo"):
         texto += " · agente de playit apagado"
     return texto

@@ -339,8 +339,9 @@ class PruebaInstancias(unittest.TestCase):
         self.assertEqual(self.instancias.obtener(nueva["id"])["destino"]["tipo"], "menu")
 
     def test_ram_se_recorta(self):
-        self.instancias.ajustar("diosesmc", {"ram": 99999})
-        self.assertEqual(self.instancias.obtener("diosesmc")["ram"], 32768)
+        nueva = self.instancias.crear("Ram", "26.3")
+        self.instancias.ajustar(nueva["id"], {"ram": 99999})
+        self.assertEqual(self.instancias.obtener(nueva["id"])["ram"], 32768)
 
     def test_ajustes_jugador(self):
         self.instancias.cambiar_ajustes({"jugador": "VegettaFan"})

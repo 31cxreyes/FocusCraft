@@ -3,7 +3,7 @@ setlocal
 chcp 65001 >nul
 cd /d "%~dp0.."
 
-rem Backend de FocusCraft para la red local: el telefono entra con la clave
+rem Backend de Vespera para la red local: el telefono entra con la clave
 rem que se imprime abajo (o con la que quedo en datos\token-telefono.txt).
 rem Si Windows pregunta por el firewall, permitir en redes privadas.
 

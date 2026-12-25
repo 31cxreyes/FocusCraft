@@ -1,4 +1,4 @@
-# FocusCraft Escritorio (Tauri)
+# Vespera Escritorio (Tauri)
 
 Ventana nativa para PC Windows. Reemplaza al antiguo launcher basado en
 `msedge --app`: Tauri abre una ventana sobre WebView2 y maneja el backend
@@ -67,7 +67,7 @@ Python en redes privadas; como alternativa para pruebas está
 
 1. Instalar el APK debug
    (`escritorio\gen\android\app\build\outputs\apk\universal\debug\app-universal-debug.apk`).
-2. Abrir FocusCraft. En Android 17 aparece el diálogo "¿Permitir que FocusCraft
+2. Abrir Vespera. En Android 17 aparece el diálogo "¿Permitir que Vespera
    encuentre dispositivos cercanos…?" (`ACCESS_LOCAL_NETWORK`): aceptar una vez.
 3. Escribir la dirección de la PC (o pegar el enlace completo) y la clave;
    pulsar **Conectar**.

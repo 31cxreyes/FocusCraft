@@ -2,7 +2,7 @@
 name = "focuscraft-escritorio"
 version = "0.1.0"
 edition = "2021"
-description = "Ventana nativa de FocusCraft sobre WebView2"
+description = "Ventana nativa de Vespera sobre WebView2"
 publish = false
 
 [lib]

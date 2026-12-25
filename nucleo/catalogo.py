@@ -99,6 +99,18 @@ def ultimas(datos: Path, cuantas: int = 8) -> list[dict]:
     return listar(datos, "release", limite=cuantas)
 
 
+def existe(datos: Path, ident: str) -> bool:
+    """True si el manifiesto oficial (o su copia local) conoce esa version."""
+    ident = str(ident or "").strip()
+    if not ident:
+        return False
+    try:
+        crudo = manifiesto(datos)
+    except Exception:  # noqa: BLE001
+        return False
+    return any(v.get("id") == ident for v in crudo.get("versions", []))
+
+
 def instaladas(datos: Path) -> list[str]:
     carpeta = Path(datos) / "versions"
     if not carpeta.is_dir():

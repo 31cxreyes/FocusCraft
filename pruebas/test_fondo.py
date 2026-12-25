@@ -115,6 +115,20 @@ class Ajustes(unittest.TestCase):
             instancias.cambiar_ajustes({"jugador": "Ana"})
             self.assertEqual(Instancias(Path(temporal)).ajustes["jugador"], "Ana")
 
+    def test_oscurecer_fondo_se_guarda_y_se_limita(self):
+        with tempfile.TemporaryDirectory() as temporal:
+            from nucleo.instancias import Instancias
+            instancias = Instancias(Path(temporal))
+            self.assertEqual(instancias.ajustes["oscurecer_fondo"], 0)
+            instancias.cambiar_ajustes({"oscurecer_fondo": 45})
+            self.assertEqual(Instancias(Path(temporal)).ajustes["oscurecer_fondo"], 45)
+            instancias.cambiar_ajustes({"oscurecer_fondo": 999})
+            self.assertEqual(instancias.ajustes["oscurecer_fondo"], 100)
+            instancias.cambiar_ajustes({"oscurecer_fondo": -20})
+            self.assertEqual(instancias.ajustes["oscurecer_fondo"], 0)
+            instancias.cambiar_ajustes({"oscurecer_fondo": "raro"})
+            self.assertEqual(instancias.ajustes["oscurecer_fondo"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
