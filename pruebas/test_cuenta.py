@@ -43,8 +43,14 @@ class PruebaCuenta(unittest.TestCase):
     def setUp(self):
         self.temporal = tempfile.TemporaryDirectory()
         self.datos = Path(self.temporal.name)
+        self._env = mock.patch.dict("os.environ", {
+            "VESPERA_MS_CLIENT_ID": "",
+            "FOCUSCRAFT_MS_CLIENT_ID": "",
+        })
+        self._env.start()
 
     def tearDown(self):
+        self._env.stop()
         self.temporal.cleanup()
 
     def test_vacia(self):
@@ -108,6 +114,17 @@ class PruebaCuenta(unittest.TestCase):
         c = Cuenta(self.datos)
         self.assertEqual(c.cliente, "abc-123")
         self.assertTrue(c.resumen()["configurada"])
+
+    def test_cliente_ignora_comentarios(self):
+        (self.datos / "cliente_ms.txt").write_text(
+            "# pega el guid\n\nabc-123\n", encoding="utf-8")
+        c = Cuenta(self.datos)
+        self.assertEqual(c.cliente, "abc-123")
+
+    def test_cliente_desde_entorno_vespera(self):
+        with mock.patch.dict("os.environ", {"VESPERA_MS_CLIENT_ID": "desde-entorno"}):
+            c = Cuenta(self.datos)
+        self.assertEqual(c.cliente, "desde-entorno")
 
     def test_sin_cliente_no_revienta(self):
         c = Cuenta(self.datos)

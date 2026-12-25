@@ -22,7 +22,7 @@ import uuid
 import warnings
 from pathlib import Path
 
-CLIENTE = ""              # se puede fijar aquí al publicar, o en datos/cliente_ms.txt
+CLIENTE = ""              # Application (client) ID publico; vacio hasta que Azure lo entregue
 AMBITO = "XboxLive.signin offline_access"
 BASE = "https://login.microsoftonline.com/consumers/oauth2/v2.0"
 ARCHIVO = "cuenta.json"
@@ -38,21 +38,44 @@ class FalloCuenta(Exception):
         self.cuerpo = cuerpo or {}
 
 
+def _leer_id_archivo(archivo: Path) -> str:
+    """Primera linea util de un cliente_ms.txt; ignora comentarios."""
+    try:
+        texto = archivo.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    for linea in texto.splitlines():
+        limpio = linea.strip()
+        if not limpio or limpio.startswith("#"):
+            continue
+        return limpio
+    return ""
+
+
 def _cliente(datos: Path) -> str:
     """Id de aplicacion de Azure (publico, sin secreto).
 
-    Orden: variable de entorno, datos/cliente_ms.txt, constante del modulo.
+    Orden: VESPERA_MS_CLIENT_ID, FOCUSCRAFT_MS_CLIENT_ID, cliente_ms.txt
+    en datos / instalacion / programa, constante del modulo.
     """
-    import os
-    valor = (os.environ.get("FOCUSCRAFT_MS_CLIENT_ID") or "").strip()
-    if valor:
-        return valor
-    archivo = Path(datos) / "cliente_ms.txt"
-    try:
-        texto = archivo.read_text(encoding="utf-8").strip()
-    except OSError:
-        texto = ""
-    return texto or CLIENTE
+    for clave in ("VESPERA_MS_CLIENT_ID", "FOCUSCRAFT_MS_CLIENT_ID"):
+        valor = (os.environ.get(clave) or "").strip()
+        if valor:
+            return valor
+    from nucleo.rutas import candidatos_cliente_ms
+    vistos: set[Path] = set()
+    for archivo in candidatos_cliente_ms(datos):
+        try:
+            clave = archivo.resolve()
+        except OSError:
+            clave = archivo
+        if clave in vistos:
+            continue
+        vistos.add(clave)
+        texto = _leer_id_archivo(archivo)
+        if texto:
+            return texto
+    return CLIENTE
 
 
 # --------------------------------------------------------------------------
@@ -276,7 +299,10 @@ class Cuenta:
                 return self.resumen()
 
             if not self.cliente:
-                self.estado, self.motivo = "error", "falta el id de aplicación de Microsoft"
+                self.estado, self.motivo = "error", (
+                    "falta el id de aplicación de Microsoft; "
+                    "configuralo en cliente_ms.txt (ver docs/PUBLICAR.md)"
+                )
                 return self.resumen()
             try:
                 dispositivo = _http("POST", f"{BASE}/devicecode",

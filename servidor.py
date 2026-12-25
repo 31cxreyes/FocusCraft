@@ -27,6 +27,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 RAIZ = Path(__file__).resolve().parent
+if getattr(sys, "frozen", False):
+    _meipass = getattr(sys, "_MEIPASS", None)
+    if _meipass:
+        RAIZ = Path(_meipass)
 sys.path.insert(0, str(RAIZ))
 
 from nucleo import (cargadores, catalogo, estado, fondo, gpu, java, mundos, musica,
@@ -36,9 +40,11 @@ from nucleo.cuenta import Cuenta
 from nucleo.estado import Procesos, latido, modalidad
 from nucleo.instancias import Instancias
 from nucleo.mojang import Version
+from nucleo.rutas import preparar_datos, raiz_programa
 
+RAIZ = raiz_programa()
 UI = RAIZ / "ui"
-DATOS = RAIZ / "datos"
+DATOS = preparar_datos(RAIZ)
 CUERPO_MAX = 4 * 1024 * 1024
 
 instancias = Instancias(DATOS)

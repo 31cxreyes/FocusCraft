@@ -18,10 +18,11 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
 from nucleo import dedicado  # noqa: E402
+from nucleo.rutas import preparar_datos  # noqa: E402
 
 
 def main() -> int:
-    datos = RAIZ / "datos"
+    datos = preparar_datos(RAIZ)
     log = datos / "cache" / "servidor.log"
     proceso = dedicado.arrancar(datos)
     print(f"servidor pid {proceso.pid} · log {log}")

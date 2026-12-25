@@ -8,8 +8,9 @@ sys.path.insert(0, str(RAIZ))
 
 from nucleo import compartir  # noqa: E402
 from nucleo.instancias import Instancias  # noqa: E402
+from nucleo.rutas import preparar_datos  # noqa: E402
 
-raiz = RAIZ / "datos"
+raiz = preparar_datos(RAIZ)
 inst = Instancias(raiz)
 juego = inst.juego("create")
 salida = raiz / "compartir"

@@ -331,5 +331,6 @@ def resumen(raiz: Path) -> dict:
 
 
 if __name__ == "__main__":
-    base = Path(__file__).resolve().parent.parent / "datos"
+    from .rutas import preparar_datos
+    base = preparar_datos()
     print(json.dumps(resumen(base), indent=2, ensure_ascii=False))

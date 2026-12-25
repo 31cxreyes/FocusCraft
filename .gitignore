@@ -41,6 +41,12 @@ desktop.ini
 *.secret
 *.pem
 .env
+cliente_ms.txt
+
+# --- empaquetado ---
+/dist/
+/build/
+*.spec.bak
 # --- temporales de pruebas ---
 /_*.log
 /_*.out

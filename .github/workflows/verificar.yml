@@ -29,6 +29,8 @@ jobs:
 
       - name: Pruebas del motor
         shell: pwsh
+        env:
+          VESPERA_DATOS: ${{ runner.temp }}\vespera-pruebas
         run: python -m unittest discover -s pruebas -p "test_*.py" -v
 
       - name: El repositorio no lleva archivos del juego

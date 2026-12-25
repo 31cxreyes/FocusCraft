@@ -18,7 +18,7 @@ escritorio\iniciar-pc.bat
 escritorio\panel-pc.bat
 ```
 
-`compilar.bat` genera `target\release\focuscraft-escritorio.exe` (~9 MB).
+`compilar.bat` genera `target\release\Vespera.exe` (~9 MB).
 `iniciar-pc.bat` abre la ventana principal (1280x760).
 `panel-pc.bat` abre el panel del servidor (560x720).
 
@@ -35,9 +35,9 @@ cerrarse matan su backend Python sin dejar listeners ni WebView2 colgados.
 
 ## Variables de desarrollo
 
-- `FOCUSCRAFT_RAIZ`: carpeta del proyecto si el .exe queda lejos.
-- `FOCUSCRAFT_PYTHON`: ruta a `python.exe`/`pythonw.exe`.
-- `FOCUSCRAFT_BACKEND`: ejecutable empaquetado que reemplaza al script.
+- `VESPERA_RAIZ` / `FOCUSCRAFT_RAIZ`: carpeta del proyecto si el .exe queda lejos.
+- `VESPERA_PYTHON` / `FOCUSCRAFT_PYTHON`: ruta a `python.exe`/`pythonw.exe`.
+- `VESPERA_BACKEND` / `FOCUSCRAFT_BACKEND`: ejecutable empaquetado que reemplaza al script.
 
 ## Modo teléfono (Android)
 
@@ -57,7 +57,7 @@ consola el enlace para el teléfono:
 http://192.168.0.128:8765/?token=...
 ```
 
-La clave se guarda en `datos\token-telefono.txt` (no se versiona). El backend
+La clave se guarda en `%APPDATA%\Vespera\token-telefono.txt` (no se versiona). El backend
 en loopback (`iniciar-pc.bat` / `panel-pc.bat`) sigue sin pedir clave.
 Si el teléfono no llega por Wi-Fi, revisar que el firewall de Windows permita
 Python en redes privadas; como alternativa para pruebas está
@@ -119,9 +119,11 @@ npx tauri android build --debug --apk --target aarch64
 a páginas de 16 KB; sin eso Android 17 muestra el aviso "Esta app no es
 compatible con 16 KB" al abrir el APK debug.
 
-## Pendiente para empaquetar
+## Empaquetar e instalar
 
-- `bundle.active` está en `false` para compilar rápido.
-- Para instalador MSI/NSIS: activar bundle, agregar iconos y definir recursos.
-- Para distribuir a otra PC: empaquetar `servidor.py`/`panel.py`/`nucleo/` con
-  PyInstaller como `focuscraft-backend.exe` al lado del .exe de Tauri.
+- `bundle.active` está en `true` y el objetivo es NSIS.
+- El backend se empaqueta con PyInstaller como `vespera-backend.exe`
+  (tambien se acepta el nombre viejo `focuscraft-backend.exe`).
+- El instalador para jugadores se arma en Windows con
+  `herramientas\construir-instalador.bat`. Pasos e id de Microsoft:
+  `docs/PUBLICAR.md`.

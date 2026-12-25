@@ -12,9 +12,9 @@
 //!   focuscraft-escritorio --panel    panel del servidor (560x720)
 //!
 //! Variables utiles para desarrollo o empaquetado:
-//!   FOCUSCRAFT_RAIZ      carpeta que contiene servidor.py y panel.py
-//!   FOCUSCRAFT_PYTHON    ejecutable de Python a usar
-//!   FOCUSCRAFT_BACKEND   ejecutable empaquetado que reemplaza al script
+//!   FOCUSCRAFT_RAIZ / VESPERA_RAIZ           carpeta con servidor.py y panel.py
+//!   FOCUSCRAFT_PYTHON / VESPERA_PYTHON       ejecutable de Python a usar
+//!   FOCUSCRAFT_BACKEND / VESPERA_BACKEND     ejecutable empaquetado que reemplaza al script
 
 #[cfg(mobile)]
 use tauri::{WebviewUrl, WebviewWindowBuilder};
@@ -167,10 +167,12 @@ mod escritorio {
     }
 
     fn raiz_proyecto() -> Option<PathBuf> {
-        if let Ok(valor) = env::var("FOCUSCRAFT_RAIZ") {
-            let ruta = PathBuf::from(valor);
-            if ruta.join("servidor.py").is_file() && ruta.join("panel.py").is_file() {
-                return Some(ruta);
+        for clave in ["VESPERA_RAIZ", "FOCUSCRAFT_RAIZ"] {
+            if let Ok(valor) = env::var(clave) {
+                let ruta = PathBuf::from(valor);
+                if ruta.join("servidor.py").is_file() && ruta.join("panel.py").is_file() {
+                    return Some(ruta);
+                }
             }
         }
 
@@ -197,22 +199,38 @@ mod escritorio {
         None
     }
 
+    fn nombres_backend() -> &'static [&'static str] {
+        if cfg!(windows) {
+            &["vespera-backend.exe", "focuscraft-backend.exe"]
+        } else {
+            &["vespera-backend", "focuscraft-backend"]
+        }
+    }
+
     fn backend_empaquetado() -> Option<PathBuf> {
-        if let Ok(valor) = env::var("FOCUSCRAFT_BACKEND") {
-            let ruta = PathBuf::from(valor);
-            if ruta.is_file() {
-                return Some(ruta);
+        for clave in ["VESPERA_BACKEND", "FOCUSCRAFT_BACKEND"] {
+            if let Ok(valor) = env::var(clave) {
+                let ruta = PathBuf::from(valor);
+                if ruta.is_file() {
+                    return Some(ruta);
+                }
             }
         }
         let exe = env::current_exe().ok()?;
         let carpeta = exe.parent()?;
-        let nombre = if cfg!(windows) {
-            "focuscraft-backend.exe"
-        } else {
-            "focuscraft-backend"
-        };
-        let ruta = carpeta.join(nombre);
-        ruta.is_file().then_some(ruta)
+        let mut candidatos = vec![carpeta.to_path_buf(), carpeta.join("resources")];
+        if let Some(padre) = carpeta.parent() {
+            candidatos.push(padre.to_path_buf());
+        }
+        for base in candidatos {
+            for nombre in nombres_backend() {
+                let ruta = base.join(nombre);
+                if ruta.is_file() {
+                    return Some(ruta);
+                }
+            }
+        }
+        None
     }
 
     fn python_sirve(ruta: &std::path::Path) -> bool {
@@ -234,8 +252,10 @@ mod escritorio {
     }
 
     fn python_sistema() -> PathBuf {
-        if let Ok(valor) = env::var("FOCUSCRAFT_PYTHON") {
-            return PathBuf::from(valor);
+        for clave in ["VESPERA_PYTHON", "FOCUSCRAFT_PYTHON"] {
+            if let Ok(valor) = env::var(clave) {
+                return PathBuf::from(valor);
+            }
         }
         if cfg!(windows) {
             // pythonw evita la consola; se prueba que sea Python 3.10 o mas nuevo.
@@ -287,7 +307,7 @@ mod escritorio {
             descripcion = format!("backend empaquetado {}", empaquetado.display());
         } else {
             let raiz = raiz_proyecto().ok_or_else(|| {
-                "no encontre la carpeta de Vespera: faltan servidor.py, panel.py o nucleo/ cerca del .exe. Copia la carpeta completa del proyecto, no solo el ejecutable.".to_string()
+                "falta vespera-backend.exe junto a Vespera.exe. Reinstala Vespera con el instalador. En desarrollo, copia la carpeta completa del proyecto o define VESPERA_RAIZ.".to_string()
             })?;
             let script = match modo {
                 Modo::Launcher => raiz.join("servidor.py"),

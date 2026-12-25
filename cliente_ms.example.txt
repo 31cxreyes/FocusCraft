@@ -1,0 +1,6 @@
+# Application (client) ID de Microsoft Entra / Azure.
+# Es un identificador publico, no un secreto. Una sola linea, sin comillas.
+# Copia este archivo a cliente_ms.txt (junto al .exe o en %APPDATA%\Vespera)
+# y pega el GUID que te da Azure. No inventes un valor.
+#
+# Pasos: docs/PUBLICAR.md

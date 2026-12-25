@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from nucleo.mojang import Version, listar_versiones, buscar_version, uuid_offline
+from nucleo.rutas import preparar_datos
 
 
 def main() -> int:
@@ -21,7 +22,7 @@ def main() -> int:
     ap.add_argument("--version", default="26.3")
     ap.add_argument("--user", default="F")
     ap.add_argument("--ram", type=int, default=4096)
-    ap.add_argument("--dir", default=str(Path(__file__).parent / "datos"))
+    ap.add_argument("--dir", default=str(preparar_datos()))
     ap.add_argument("--check", action="store_true", help="solo muestra el comando")
     ap.add_argument("--listar", action="store_true", help="muestra las versiones")
     ap.add_argument("--ancho", type=int, default=1280)

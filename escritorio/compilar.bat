@@ -13,6 +13,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo Listo: target\release\focuscraft-escritorio.exe
+echo Listo: target\release\Vespera.exe
 echo Abrilo con iniciar-pc.bat o panel-pc.bat.
+echo El instalador para jugadores se arma con herramientas\construir-instalador.bat
 pause
