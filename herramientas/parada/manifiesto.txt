@@ -1,4 +1,0 @@
-Manifest-Version: 1.0
-Agent-Class: Agente
-Can-Redefine-Classes: false
-Can-Retransform-Classes: false

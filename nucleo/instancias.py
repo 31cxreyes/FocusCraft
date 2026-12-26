@@ -33,10 +33,8 @@ _AJUSTES_BASE = {
     "cuenta": "offline",
     "configurado": False,
     "modo": "guiado",
-    "servidor_local": "localhost:25565",
-    "tunel": "",
     "oscurecer_fondo": 0,
-    "cristal": False,
+    "cristal": True,
 }
 
 AJUSTES_CRISTAL = "cristal"
@@ -216,11 +214,6 @@ class Instancias:
                 aj["modo"] = str(cambios["modo"])
             if "configurado" in cambios:
                 aj["configurado"] = bool(cambios["configurado"])
-            if "servidor_local" in cambios:
-                valor = str(cambios["servidor_local"] or "").strip()[:80]
-                aj["servidor_local"] = valor or "localhost:25565"
-            if "tunel" in cambios:
-                aj["tunel"] = str(cambios["tunel"] or "").strip()[:120]
             if "oscurecer_fondo" in cambios:
                 try:
                     nivel = int(float(cambios["oscurecer_fondo"]))
@@ -279,6 +272,7 @@ class Instancias:
         item.setdefault("alto", 720)
         item.setdefault("cargador", "")
         item.setdefault("cargador_version", "")
+        item.setdefault("jvm_args", "")
         if not item.get("mc"):
             m = re.match(r"^(\d+\.\d+(?:\.\d+)?)", str(item.get("version") or ""))
             item["mc"] = m.group(1) if m else ""
@@ -388,9 +382,39 @@ class Instancias:
                 instancia["shaders"] = bool(cambios["shaders"])
             if "graficos" in cambios:
                 instancia["graficos"] = _graficos_limpio(cambios["graficos"], 80)
+            if "jvm_args" in cambios:
+                instancia["jvm_args"] = str(cambios["jvm_args"] or "")[:500]
 
             self._guardar()
             return self.obtener(ident)
+
+    def duplicar(self, ident: str, nombre: str = "") -> dict:
+        with self.cerrojo:
+            origen = self.obtener(ident)
+            titulo = _limpio(nombre) or f"{origen['nombre']} copia"
+            nueva = self.crear(
+                titulo, origen.get("version", ""),
+                cargador=origen.get("cargador", ""),
+                cargador_version=origen.get("cargador_version", ""),
+                nota=origen.get("nota", ""),
+                mc=origen.get("mc", ""),
+                ram=origen.get("ram", 6144),
+                ancho=origen.get("ancho", 1280),
+                alto=origen.get("alto", 720),
+            )
+            cambios = {
+                "shaders": bool(origen.get("shaders")),
+                "graficos": origen.get("graficos", ""),
+                "jvm_args": origen.get("jvm_args", ""),
+                "destino": origen.get("destino") or {"tipo": MENU, "valor": ""},
+            }
+        fuente = self.datos / "instancias" / _carpeta_ident(ident)
+        destino = self.datos / "instancias" / _carpeta_ident(nueva["id"])
+        if fuente.exists():
+            if destino.exists():
+                shutil.rmtree(destino)
+            shutil.copytree(fuente, destino)
+        return self.ajustar(nueva["id"], cambios)
 
     def borrar(self, ident: str, a_papelera: bool = True) -> None:
         with self.cerrojo:

@@ -201,19 +201,19 @@ class PruebaServidores(unittest.TestCase):
 
     def test_registro_sobrevive_a_que_el_juego_pise_servers_dat(self):
         servidores.agregar(self.juego, "vespera", "localhost")
-        servidores.agregar(self.juego, "Focus", "cried-opening.tun.ply.gg")
+        servidores.agregar(self.juego, "Amigos", "mc.ejemplo.net")
         # una partida abierta vuelca su lista vieja encima
         self._oculta_quickplay("localhost")
 
         lista = servidores.leer(self.juego)
-        self.assertEqual([s["nombre"] for s in lista], ["vespera", "Focus"])
+        self.assertEqual([s["nombre"] for s in lista], ["vespera", "Amigos"])
 
         reparada = servidores.leer(self.juego, reparar=True)
         self.assertEqual([s["ip"] for s in reparada],
-                         ["localhost", "cried-opening.tun.ply.gg"])
+                         ["localhost", "mc.ejemplo.net"])
         datos = nbt.leer_archivo(self.juego / "servers.dat")
         self.assertEqual([s["name"] for s in datos["servers"]],
-                         ["vespera", "Focus"])
+                         ["vespera", "Amigos"])
         self.assertTrue(all("hidden" not in s for s in datos["servers"]))
 
     def test_cerrar_sesion_suma_lo_agregado_en_el_juego(self):
@@ -242,17 +242,17 @@ class PruebaServidores(unittest.TestCase):
 
     def test_no_revive_el_servidor_que_se_quito_mientras_jugaba(self):
         servidores.agregar(self.juego, "vespera", "localhost")
-        servidores.agregar(self.juego, "Focus", "cried-opening.tun.ply.gg")
+        servidores.agregar(self.juego, "Amigos", "mc.ejemplo.net")
         servidores.preparar_lanzamiento(self.juego, "localhost")
-        # el jugador quita "Focus" desde el launcher con la partida abierta
-        self.assertTrue(servidores.borrar(self.juego, "cried-opening.tun.ply.gg"))
+        # el jugador quita "Amigos" desde el launcher con la partida abierta
+        self.assertTrue(servidores.borrar(self.juego, "mc.ejemplo.net"))
         # el juego guarda su lista vieja con los dos
         nbt.escribir_archivo(self.juego / "servers.dat", {
             "servers": (nbt.LIST, (nbt.COMPOUND, [
                 {"name": (nbt.STRING, "vespera"),
                  "ip": (nbt.STRING, "localhost")},
-                {"name": (nbt.STRING, "Focus"),
-                 "ip": (nbt.STRING, "cried-opening.tun.ply.gg")},
+                {"name": (nbt.STRING, "Amigos"),
+                 "ip": (nbt.STRING, "mc.ejemplo.net")},
             ])),
         })
         lista = servidores.cerrar_sesion(self.juego)

@@ -2,34 +2,32 @@
 
 Ventana nativa para PC Windows. Reemplaza al antiguo launcher basado en
 `msedge --app`: Tauri abre una ventana sobre WebView2 y maneja el backend
-Python (`servidor.py` o `panel.py`) en loopback.
+Python (`servidor.py`) en loopback.
 
 ## Importante
 
-- Todo el launcher nuevo vive en `escritorio/`.
-- El launcher viejo (`iniciar.bat`, `panel.bat`, `ventana.py`) fue borrado.
-- No cambia `nucleo/`, `ui/`, `panel/` ni los datos del juego.
+- El launcher vive en `escritorio/` y la interfaz en `ui/`.
+- El launcher viejo (`ventana.py` y los scripts con `msedge --app`) fue borrado.
+- No cambia `nucleo/`, `ui/` ni los datos del juego.
 
 ## Cómo se abre
 
 ```bat
 escritorio\compilar.bat
 escritorio\iniciar-pc.bat
-escritorio\panel-pc.bat
 ```
 
 `compilar.bat` genera `target\release\vespera-escritorio.exe` (~9 MB).
-`iniciar-pc.bat` abre la ventana principal (1280x760).
-`panel-pc.bat` abre el panel del servidor (560x720).
+`iniciar-pc.bat` abre la ventana principal.
 
-Probado el 16-12-2026: ambas ventanas abren, responden la API local y al
-cerrarse matan su backend Python sin dejar listeners ni WebView2 colgados.
+Probado el 25-12-2026: la ventana abre, responde la API local y al cerrarse
+mata su backend Python sin dejar listeners ni WebView2 colgados.
 
 ## Qué hace
 
-1. Busca la carpeta del proyecto (`servidor.py`, `panel.py`, `nucleo/`).
+1. Busca la carpeta del proyecto (`servidor.py`, `nucleo/`).
 2. Elige un puerto libre en `127.0.0.1`.
-3. Arranca el backend Python (`servidor.py` o `panel.py --sin-ventana`).
+3. Arranca el backend Python (`servidor.py`). Con `--dev` muestra herramientas internas.
 4. Abre una ventana Tauri apuntando a ese loopback.
 5. Al cerrar la ventana, mata el backend y espera a que termine.
 
@@ -58,7 +56,7 @@ http://192.168.0.128:8765/?token=...
 ```
 
 La clave se guarda en `%APPDATA%\Vespera\token-telefono.txt` (no se versiona). El backend
-en loopback (`iniciar-pc.bat` / `panel-pc.bat`) sigue sin pedir clave.
+en loopback (`iniciar-pc.bat`) sigue sin pedir clave.
 Si el teléfono no llega por Wi-Fi, revisar que el firewall de Windows permita
 Python en redes privadas; como alternativa para pruebas está
 `adb reverse tcp:8765 tcp:8765` y usar `127.0.0.1:8765` en la app.

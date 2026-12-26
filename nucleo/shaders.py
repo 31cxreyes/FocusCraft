@@ -1,12 +1,17 @@
-"""Shaders: un pack de realismo que se prende y apaga desde el launcher.
+"""Shaders: packs en shaderpacks/ y config de Iris u Oculus.
 
-Oculus (el port de Iris para Forge) decide que pack usa leyendo
-`config/oculus.properties`. Si `shaderPack` esta vacio, el juego arranca sin
-shaders. Por eso el interruptor no toca el juego: escribe esa linea.
+Iris (Fabric, Quilt y NeoForge reciente) lee ``config/iris.properties``.
+Oculus, el port de Iris para Forge 1.20.1, lee ``config/oculus.properties``.
+El interruptor escribe las dos configs para no atarse a un solo cargador.
 
-El pack sale de Modrinth la primera vez que se prende. Se guarda en
-`shaderpacks/` y queda ahi; apagar solo borra el nombre del archivo en la
-config, asi prender de nuevo es instantaneo y sin red.
+Hace falta un cargador de shaders instalado en la instancia:
+
+- Fabric o Quilt: Iris + Sodium
+- Forge 1.20.1: Oculus + Embeddium (u OptiFine)
+- NeoForge 1.20.2+: Iris, o el pack que pida esa version
+
+Vanilla no carga shaders. Complementary Reimagined se baja de Modrinth
+para la version de Minecraft de la instancia, no solo para 1.20.1.
 """
 
 from __future__ import annotations
@@ -18,14 +23,20 @@ from . import modrinth
 
 SLUG = "complementary-reimagined"
 TITULO = "Complementary Shaders - Reimagined"
-JUEGO = "1.20.1"
+JUEGO = "1.20.1"  # respaldo si la instancia no informa version
 
 CARPETA = "shaderpacks"
 CONFIG = "oculus.properties"
+CONFIG_IRIS = "iris.properties"
 
 
 class FalloShaders(Exception):
     pass
+
+
+def _configs(juego: Path) -> list[Path]:
+    base = Path(juego) / "config"
+    return [base / CONFIG, base / CONFIG_IRIS]
 
 
 def _config(juego: Path) -> Path:
@@ -83,10 +94,90 @@ def _elegir_pack(juego: Path) -> str | None:
     return nombres[0]
 
 
+def _jars(juego: Path) -> list[str]:
+    carpeta_mods = Path(juego) / "mods"
+    if not carpeta_mods.is_dir():
+        return []
+    return [p.name.lower() for p in carpeta_mods.iterdir() if p.is_file()]
+
+
+def cargador_shaders(juego: Path) -> str:
+    """iris, oculus, optifine o vacio si no hay motor de shaders."""
+    nombres = _jars(juego)
+    if any("iris" in n and n.endswith(".jar") for n in nombres):
+        return "iris"
+    if any("oculus" in n and n.endswith(".jar") for n in nombres):
+        return "oculus"
+    if any("optifine" in n and (n.endswith(".jar") or n.endswith(".jar.disabled")) for n in nombres):
+        return "optifine"
+    return ""
+
+
+def requisito(cargador: str, mc: str = "") -> dict:
+    cargador = str(cargador or "vanilla").strip().lower()
+    mc = str(mc or "").strip()
+    if cargador in ("", "vanilla"):
+        return {
+            "ok": False,
+            "motor": "",
+            "texto": "Vanilla no carga shaders. Usa Fabric o Quilt con Iris y Sodium, "
+                     "Forge 1.20.1 con Oculus, o NeoForge con Iris.",
+        }
+    if cargador in ("fabric", "quilt"):
+        return {
+            "ok": True,
+            "motor": "iris",
+            "texto": f"{cargador.title()} {mc}: hace falta Iris y Sodium. "
+                     "Vespera puede instalarlos al activar shaders.",
+        }
+    if cargador == "forge" and (not mc or mc.startswith("1.20.1") or mc == "1.20.1"):
+        return {
+            "ok": True,
+            "motor": "oculus",
+            "texto": "Forge 1.20.1: hace falta Oculus (y Embeddium). "
+                     "En otras versiones de Forge los shaders no estan soportados aqui.",
+        }
+    if cargador == "forge":
+        return {
+            "ok": False,
+            "motor": "",
+            "texto": f"Forge {mc}: este launcher activa shaders en Forge 1.20.1 con Oculus. "
+                     "Para otras versiones usa Fabric/Quilt + Iris o NeoForge + Iris.",
+        }
+    if cargador == "neoforge":
+        return {
+            "ok": True,
+            "motor": "iris",
+            "texto": f"NeoForge {mc}: hace falta Iris. Vespera puede instalarlo al activar shaders.",
+        }
+    return {
+        "ok": False,
+        "motor": "",
+        "texto": f"No hay combinacion de shaders conocida para {cargador} {mc}.",
+    }
+
+
+def mods_necesarios(cargador: str, mc: str = "") -> list[str]:
+    info = requisito(cargador, mc)
+    if not info["ok"]:
+        return []
+    if info["motor"] == "oculus":
+        return ["oculus", "embeddium"]
+    if str(cargador).lower() == "neoforge":
+        return ["iris"]
+    return ["iris", "sodium"]
+
+
 def leer(juego: Path) -> dict:
     """Estado del interruptor, sin tocar nada."""
-    props = _leer_props(_config(juego))
-    pack = props.get("shaderPack", "")
+    pack = ""
+    for ruta in _configs(juego):
+        props = _leer_props(ruta)
+        if props.get("shaderPack"):
+            pack = props.get("shaderPack", "")
+            break
+        if not pack:
+            pack = props.get("shaderPack", "")
     instalado = _elegir_pack(juego)
     activo = bool(pack) and (Path(juego) / CARPETA / pack).is_file()
     return {
@@ -95,23 +186,31 @@ def leer(juego: Path) -> dict:
         "instalado": instalado or "",
         "disponibles": packs(juego),
         "titulo": TITULO,
+        "motor": cargador_shaders(juego),
     }
+
+
+def _aplicar_props(juego: Path, pack: str, activo: bool) -> None:
+    for ruta in _configs(juego):
+        props = _leer_props(ruta)
+        props["shaderPack"] = pack if activo else ""
+        props["enableShaders"] = "true" if activo else props.get("enableShaders", "true")
+        if not activo:
+            props["enableShaders"] = "false"
+        _escribir_props(ruta, props)
 
 
 def activar(juego: Path, activo: bool) -> dict:
     """Prende o apaga sin bajar nada. Devuelve el estado resultante."""
-    ruta = _config(Path(juego))
-    props = _leer_props(ruta)
+    juego = Path(juego)
     if activo:
-        pack = _elegir_pack(Path(juego))
+        pack = _elegir_pack(juego)
         if pack is None:
             raise FalloShaders("no hay ningún pack instalado")
-        props["shaderPack"] = pack
+        _aplicar_props(juego, pack, True)
     else:
-        props["shaderPack"] = ""
-    props.setdefault("enableShaders", "true")
-    _escribir_props(ruta, props)
-    return leer(Path(juego))
+        _aplicar_props(juego, "", False)
+    return leer(juego)
 
 
 def activar_pack(juego: Path, nombre: str) -> dict:
@@ -120,11 +219,7 @@ def activar_pack(juego: Path, nombre: str) -> dict:
     nombre = Path(str(nombre)).name
     if nombre not in packs(juego):
         raise FalloShaders(f"el pack {nombre} no esta instalado")
-    ruta = _config(juego)
-    props = _leer_props(ruta)
-    props["shaderPack"] = nombre
-    props.setdefault("enableShaders", "true")
-    _escribir_props(ruta, props)
+    _aplicar_props(juego, nombre, True)
     return leer(juego)
 
 
@@ -168,7 +263,6 @@ def _validar_pack(z, ruta: Path) -> str:
             tiene_fsh = True
     if not tiene_shaders and not tiene_fsh:
         raise FalloShaders("el zip no parece un shader (falta la carpeta shaders/)")
-    # nombre sugerido: la carpeta que envuelve a shaders/ si existe
     for nombre in nombres:
         partes = [p for p in nombre.split("/") if p]
         if "shaders" in partes[:-1]:
@@ -229,7 +323,7 @@ def importar(juego: Path, archivo_zip: Path, nombre: str = "", activar_ahora: bo
     }
 
 
-def instalar(juego: Path, decir=None) -> dict:
+def instalar(juego: Path, decir=None, mc: str = "") -> dict:
     """Baja el pack de Modrinth si falta. Si ya esta, no toca la red."""
     say = decir or (lambda *a, **k: None)
     juego = Path(juego)
@@ -239,9 +333,13 @@ def instalar(juego: Path, decir=None) -> dict:
         say("shaders", "ya instalado")
         return {"pack": ya, "bajado": False}
 
-    versiones = modrinth.versiones_para(SLUG, JUEGO)
+    juego_mc = str(mc or JUEGO).strip() or JUEGO
+    versiones = modrinth.versiones_para(SLUG, juego_mc)
+    if not versiones and juego_mc != JUEGO:
+        versiones = modrinth.versiones_para(SLUG, JUEGO)
+        juego_mc = JUEGO
     if not versiones:
-        raise FalloShaders(f"{TITULO} no tiene version para {JUEGO}")
+        raise FalloShaders(f"{TITULO} no tiene version para {mc or JUEGO}")
     firmes = [v for v in versiones if v.get("version_type") == "release"]
     version = (firmes or versiones)[0]
 
@@ -256,7 +354,26 @@ def instalar(juego: Path, decir=None) -> dict:
     return {"pack": nombre, "bajado": True, "version": version.get("version_number", "")}
 
 
-def sincronizar(juego: Path, activo: bool, decir=None) -> dict:
+def asegurar_motor(juego: Path, cargador: str, mc: str, decir=None) -> list[str]:
+    """Instala Iris/Sodium u Oculus/Embeddium si faltan."""
+    from . import mods as modsmod
+
+    say = decir or (lambda *a, **k: None)
+    faltan = []
+    presentes = " ".join(_jars(juego))
+    for slug in mods_necesarios(cargador, mc):
+        if slug.replace("-", "") in presentes.replace("-", "") or slug in presentes:
+            continue
+        faltan.append(slug)
+    instalados = []
+    for slug in faltan:
+        say("shaders", f"instalando {slug}")
+        modsmod.instalar(juego, slug, mc, cargador, decir=say)
+        instalados.append(slug)
+    return instalados
+
+
+def sincronizar(juego: Path, activo: bool, decir=None, mc: str = "") -> dict:
     """Deja el disco como dice el interruptor. Se llama antes de lanzar."""
     juego = Path(juego)
     if not activo:
@@ -267,7 +384,7 @@ def sincronizar(juego: Path, activo: bool, decir=None) -> dict:
     estado = leer(juego)
     if estado["activo"]:
         return estado
-    instalar(juego, decir)
+    instalar(juego, decir, mc=mc)
     return activar(juego, True)
 
 

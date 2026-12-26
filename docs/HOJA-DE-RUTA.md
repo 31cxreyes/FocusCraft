@@ -9,8 +9,10 @@
 - [x] Assets por hash, extracción de nativos, configuración de registro.
 - [x] Argumentos JVM y de juego modernos y formato antiguo
       (`minecraftArguments`, `-cp` y `java.library.path` añadidos).
+- [x] Nativos de 1.12.2 extraídos aunque el jar del cliente ya exista.
 - [x] UUID offline determinista.
-- [x] Arranque verificado: 26.3 (Java 25), 1.20.6 (Java 21), 1.8.9 (Java 8).
+- [x] Arranque verificado: 26.3 (Java 25), 1.20.6 (Java 21) y 1.8.9 (Java 8).
+- [x] Aviso de error al cerrar el juego con código de salida.
 
 ### Catálogo y Java
 - [x] Catálogo completo de releases y snapshots, con buscador.
@@ -21,71 +23,81 @@
 - [x] Botón "Instalar Java" en la interfaz cuando falta.
 
 ### Instancias
-- [x] `instancias.json` con ajustes e instancias por versión.
-- [x] Crear, ajustar y borrar (a papelera).
-- [x] Migración automática desde `perfiles.json`.
-- [x] RAM, ancho, alto, nota y destino por instancia.
-- [x] Rutas aisladas: `datos/instancias/<id>/juego`.
+- [x] Crear, editar, borrar (a la papelera) y duplicar instancias.
+- [x] Exportar una instancia a zip desde Ajustes (modo experto).
+- [x] RAM por instancia (mínimo 1 GB) y argumentos JVM propios (modo experto).
+- [x] Versión, resolución y GPU preferida por instancia (modo experto).
+
+### Cargadores
+- [x] Vanilla para cualquier versión publicada.
+- [x] Forge y NeoForge con instalador oficial y perfiles generados.
+- [x] Fabric y Quilt con perfil generado.
+- [x] Detección de cargador por instancia y reinstalación desde Ajustes.
 
 ### Mundos y servidores
-- [x] Lector/escritor NBT propio (`level.dat`, `servers.dat`).
-- [x] Listar mundos con nombre, versión, modo, peso y última partida.
-- [x] Abrir carpeta, respaldar `.zip`, duplicar, borrar a papelera.
-- [x] Importar `.zip` subiéndolo desde la interfaz.
-- [x] Agregar y quitar servidores.
-- [x] Latido real: versión, protocolo, jugadores, latencia.
+- [x] Lista de mundos reales (`saves/`), con nivel, última fecha y tamaño.
+- [x] Abrir un mundo en el juego, copiarlo como respaldo o eliminarlo a la papelera.
+- [x] Importar mundo `.zip` como cuerpo crudo.
+- [x] Lista de servidores guardados en `servers.dat` (formato NBT de Minecraft).
+- [x] Agregar y quitar servidores; ping real en segundo plano.
+- [x] Conectar al servidor desde la lista o desde el menú Jugar.
+- [x] Entrada directa a mundo o servidor (`--quickPlay*`).
 
 ### Interfaz
-- [x] Ventana nativa Tauri 1280x760 sobre WebView2, centrada.
+- [x] Ventana nativa Tauri 1320x820 sobre WebView2, centrada.
 - [x] Backend Python en loopback, apagado al cerrar la ventana.
-- [x] Barra superior con marca y nombre de jugador.
-- [x] Rail de instancias con filtro y botón de nueva instancia.
-- [x] Hero central: nombre, versión y RAM.
-- [x] Panel derecho con Mundos, Servidores y Ajustes.
-- [x] Modal de nueva instancia con catálogo y búsqueda.
-- [x] Botón Jugar con estados: preparando, descargando, arrancando,
-      instalando Java, jugando, error.
+- [x] Tema oscuro con estilo cristal activable desde Ajustes.
+- [x] Barra superior con marca y jugador; rail lateral de 6 secciones (8 en experto).
+- [x] Asistente por pasos en modo Básico y Experto.
+- [x] Vistas Inicio, Instancias, Mundos, Servidores, Mods y Ajustes; Registro y Música en experto.
+- [x] Fondo propio (imagen o video) con intensidad de oscurecido regulable.
+- [x] Botón Jugar con estados: jugando, descargando, instalando, error.
 - [x] Menú desplegable en Jugar con mundos y servidores guardados.
-- [x] Entrada directa a mundo o servidor (`--quickPlay*`).
-- [x] Motas de tinta en CSS y fondo de papel de respaldo.
-- [x] Tipografía local: Marcellus, Manrope, JetBrains Mono.
-- [x] `escritorio/iniciar-pc.bat` y `escritorio/panel-pc.bat` para abrir con doble clic.
-
-### Teléfono
-- [x] App Android Tauri (`movil/` + Rust) como control remoto de la PC.
-- [x] Pantalla de conexión con servidor y clave; cookie HttpOnly y salto a la UI.
-- [x] Backend con `--host`/`--token`, clave en `datos/token-telefono.txt` y
-      `escritorio/servidor-telefono.bat` para la red local.
-- [x] Interfaz adaptada a pantalla de teléfono (`@media max-width: 760px`).
-- [x] APK debug para `aarch64` probado en el teléfono (POCO F3, Android 17).
-- [x] Conexión real por Wi-Fi a la PC verificada desde la app (cookie HttpOnly,
-      todas las pestañas cargan datos).
-- [x] Permiso `ACCESS_LOCAL_NETWORK` de Android 17 pedido al abrir la app y
-      parche reproducible en `escritorio/android/`.
-- [x] `.so` alineado a páginas de 16 KB (`escritorio/.cargo/config.toml`).
-- [x] `ip_local()` prefiere LAN sobre Cloudflare WARP para el enlace de consola.
-
-## Siguiente
+- [x] Tipografía local: Marcellus, Manrope y JetBrains Mono.
+- [x] Modo Básico/Experto con botón Guardar propio.
+- [x] Filtro del registro por nivel y fuente, en tiempo real.
+- [x] Atajos: Enter juega, Esc cierra menú o asistente.
+- [x] Sistema de diseño: tokens de color, tipografía, espaciado, radios, sombras, movimiento y capas; estados de foco/hover/activo/deshabilitado en todos los controles; placeholder y selección tematizados; iconos SVG de navegación consistentes.
+- [x] Cobertura de clases CSS contra HTML/JS como test, y regresión visual automática (capturas headless en 3 tamaños sobre 20 estados, job `visual` en CI).
 
 ### Mods y shaders
-- [ ] Instalación de Fabric por instancia.
-- [ ] Descarga de mods desde Modrinth por proyecto y versión.
-- [ ] Iris + Sodium como paquete opcional.
-- [ ] Gestor de shaderpacks con presets de calidad.
+- [x] Buscar mods en Modrinth filtrados por versión y cargador.
+- [x] Instalar mods con dependencias obligatorias y verificación SHA-512.
+- [x] Activar, desactivar y quitar mods desde la interfaz.
+- [x] Importar modpacks `.mrpack` de Modrinth y zips con `mods/` como instancia nueva.
+- [x] Shaders con Iris/Oculus según cargador y aviso claro en Vanilla.
+- [x] Importar shaderpacks `.zip` y activarlos por instancia.
+
+### Música
+- [x] Buscador por YouTube, cola, favoritos y listas.
+- [x] Importar playlist de YouTube y guardar en `datos/musica/`.
+- [x] Pestaña Spotify + (enlaces, búsqueda y playlists) con metadatos públicos.
+- [x] Mini reproductor persistente en la barra inferior.
 
 ### Cuenta
-- [ ] Inicio de sesión de Microsoft por código de dispositivo.
-- [ ] Renovación de token y perfil asociado.
-- [ ] Build privada offline separada de la pública.
+- [x] Código de inicio de sesión de Microsoft por código de dispositivo.
+- [x] Lectura del client id desde `cliente_ms.txt` o `VESPERA_MS_CLIENT_ID`.
+- [ ] Client id aprobado por Azure y Mojang pegado en `cliente_ms.txt`.
+- [ ] Renovación de token y perfil asociado verificados en la build pública.
+
+### Teléfono
+- [x] Pantalla de conexión Android (`movil/`) con clave y enlace.
+- [x] Backend accesible en red local (`--host 0.0.0.0 --puerto 8765`).
+- [x] Bloqueo opcional de acceso directo a la API con clave.
+- [ ] Launcher completo de Minecraft dentro del teléfono (fuera de este repo).
 
 ### Publicación
-- [ ] Build público sin modo local documentado.
-- [ ] Instalador con icono propio (config NSIS y scripts listos; falta armarlo en Windows).
+- [x] Panel personal (Nodo), Playit y VPN fuera del launcher público.
+- [x] Instalador NSIS y backend PyInstaller con `herramientas/construir-instalador.bat`.
+- [x] Datos del jugador en `%APPDATA%\Vespera` con migración desde `datos/` sin borrar el original.
+- [x] Repositorio `31cxreyes/Vespera` en GitHub con `main` y ramas de trabajo.
+- [x] Workflow `verificar` en verde en `main` y primer release publicado: [v0.1.0](https://github.com/31cxreyes/Vespera/releases/tag/v0.1.0).
+- [ ] Probar el workflow `empaquetar` de GitHub Actions (el instalador se armó y probó en Windows local).
+- [ ] Decidir el modo offline por defecto de la build pública.
 - [ ] Capturas y README final sin contenido de terceros.
-- [ ] Revisión del historial de git antes de abrir el repo.
-- [ ] Repo privado en GitHub y primer push.
 
 ### Extra
-- [ ] Crear mundo desde el launcher (sin abrir el juego).
+- [ ] Crear mundo sin abrir el juego (hoy el botón abre Minecraft para crearlo).
 - [ ] Presets de RAM por versión (1.8.9 pide menos que 26.x).
 - [ ] Copia de seguridad automática antes de actualizar una instancia.
+- [ ] Actualización automática del launcher.

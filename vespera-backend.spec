@@ -12,10 +12,7 @@ raiz = Path(SPECPATH)
 
 datas = [
     (str(raiz / "ui"), "ui"),
-    (str(raiz / "panel"), "panel"),
     (str(raiz / "nucleo"), "nucleo"),
-    (str(raiz / "herramientas" / "parar-suave.py"), "herramientas"),
-    (str(raiz / "herramientas" / "parada"), "herramientas/parada"),
 ]
 cliente = raiz / "cliente_ms.txt"
 if cliente.is_file():
@@ -23,37 +20,33 @@ if cliente.is_file():
 
 hiddenimports = [
     "servidor",
-    "panel",
     "nucleo",
     "nucleo.cargadores",
     "nucleo.catalogo",
-    "nucleo.compartir",
-    "nucleo.control",
     "nucleo.cuenta",
-    "nucleo.dedicado",
+    "nucleo.desarrollo",
     "nucleo.dns",
-    "nucleo.entorno",
     "nucleo.estado",
+    "nucleo.exportar",
     "nucleo.fondo",
     "nucleo.forge",
     "nucleo.gpu",
     "nucleo.instancias",
     "nucleo.java",
+    "nucleo.modpacks",
     "nucleo.modrinth",
+    "nucleo.mods",
     "nucleo.mojang",
     "nucleo.mundos",
     "nucleo.musica",
     "nucleo.nbt",
-    "nucleo.paquete",
     "nucleo.perfiles",
     "nucleo.registro",
     "nucleo.remoto",
     "nucleo.rutas",
-    "nucleo.salud",
     "nucleo.servidores",
     "nucleo.shaders",
     "nucleo.spotify",
-    "nucleo.vpn",
 ]
 
 a = Analysis(

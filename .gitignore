@@ -52,7 +52,4 @@ cliente_ms.txt
 /_*.log
 /_*.out
 /_*.png
-# --- panel mini local (enlace personal para Lee) ---
-/mini.py
-/escritorio/mini-panel.bat
-/panel/mini.html
+/pruebas/capturas-salida/

@@ -1,6 +1,6 @@
 {
   "identifier": "default",
   "description": "Permisos base de las ventanas de Vespera",
-  "windows": ["main", "principal", "panel"],
+  "windows": ["main", "principal"],
   "permissions": ["core:default"]
 }

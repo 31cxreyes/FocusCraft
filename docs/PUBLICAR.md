@@ -157,6 +157,10 @@ escritorio\iniciar-pc.bat
 En desarrollo la ventana puede seguir usando Python y `servidor.py`.
 El instalador de jugadores usa `vespera-backend.exe`.
 
+Herramientas internas: `Vespera.exe --dev`, `python servidor.py --dev`,
+`VESPERA_DEV=1` o `%APPDATA%\Vespera\dev.flag`. Sin eso el jugador no ve
+**Probar usuario nuevo**.
+
 Pruebas:
 
 ```bat

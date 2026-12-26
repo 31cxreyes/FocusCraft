@@ -18,7 +18,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
-from nucleo import cargadores, dedicado, instancias, musica  # noqa: E402
+from nucleo import cargadores, instancias, musica  # noqa: E402
 
 
 def _cargar_herramienta(nombre: str, archivo: str):
@@ -103,12 +103,12 @@ class PruebasInstancias(unittest.TestCase):
         self.assertTrue(nuevo["shaders"])
         self.assertEqual(instancias._carpeta_ident("Mi..Mundo/../x"), "mimundox")
 
-    def test_cambiar_ajustes_modo_y_tunel(self):
+    def test_cambiar_ajustes_modo(self):
         lib = instancias.Instancias(self.datos)
-        lib.cambiar_ajustes({"modo": "experto", "configurado": True, "tunel": "tunel.ejemplo.net"})
+        lib.cambiar_ajustes({"modo": "experto", "configurado": True})
         self.assertEqual(lib.ajustes["modo"], "experto")
         self.assertTrue(lib.ajustes["configurado"])
-        self.assertEqual(lib.ajustes["tunel"], "tunel.ejemplo.net")
+        self.assertNotIn("tunel", lib.ajustes)
 
 
 class PruebasCargadores(unittest.TestCase):
@@ -362,75 +362,6 @@ class PruebasMusica(unittest.TestCase):
             musica._ultimo_error("WARNING: algo\nERROR: video privado\n\n"),
             "ERROR: video privado",
         )
-
-
-class PruebasServidorPrueba(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.mod = _cargar_herramienta("jugar_servidor", "jugar-servidor.py")
-
-    def test_mostrar_arriba_no_falla(self):
-        # el latido real trae version como texto y jugadores como enteros
-        with mock.patch.object(self.mod, "decir") as decir:
-            self.mod._mostrar_arriba({"online": True, "version": "1.20.1", "jugadores": 2, "maximo": 8})
-        texto = " ".join(str(a) for a in decir.call_args[0])
-        self.assertIn("2/8", texto)
-
-    def test_servidor_arriba_tragar_errores(self):
-        with mock.patch.object(self.mod.estado, "latido", side_effect=OSError("boom")):
-            self.assertFalse(self.mod.servidor_arriba()["online"])
-
-    def test_enviar_stop_limpio(self):
-        class Falso:
-            def __init__(self):
-                import io
-                self.stdin = io.BytesIO()
-                self.escrito = None
-                self.wait = lambda timeout=None: 0
-        proc = Falso()
-        self.assertTrue(self.mod.enviar_stop(proc, espera=1))
-        self.assertEqual(proc.stdin.getvalue(), b"stop\n")
-
-    def test_esperar_listo_detecta_log_y_muerte(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            log = Path(tmp) / "servidor.log"
-
-            class Vivo:
-                def __init__(self, codigo=None):
-                    self.codigo = codigo
-                    self.returncode = codigo
-
-                def poll(self):
-                    return self.codigo
-
-            with mock.patch.object(dedicado, "listo", return_value=True):
-                self.assertTrue(self.mod.esperar_listo(Vivo(), log, 1.0, decir_fn=lambda *a: None))
-            self.assertFalse(self.mod.esperar_listo(Vivo(3), log, 1.0, decir_fn=lambda *a: None))
-            with mock.patch.object(dedicado, "listo", return_value=False):
-                self.assertFalse(self.mod.esperar_listo(Vivo(), log, 0.05, decir_fn=lambda *a: None))
-
-    def test_probar_sale_sin_tocar_nada(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            with mock.patch.object(self.mod, "servidor_arriba", return_value={"online": False}):
-                with mock.patch.object(self.mod.dedicado, "arrancar", side_effect=AssertionError("no arrancar")):
-                    with mock.patch.object(self.mod, "decir", lambda *a: None):
-                        codigo = self.mod.main(["--datos", tmp, "--probar"])
-            self.assertEqual(codigo, 1)
-
-    def test_memoria_del_dedicado(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            raiz = Path(tmp)
-            with self.assertRaises(RuntimeError):
-                dedicado.fijar_memoria(raiz, "4G")
-            dedicado.configurar(raiz)
-            r = dedicado.fijar_memoria(raiz, "4g")
-            self.assertEqual(r["memoria"], "4G")
-            texto = (dedicado.raiz_servidor(raiz) / "user_jvm_args.txt").read_text(encoding="utf-8")
-            self.assertIn("-Xmx4G", texto)
-            self.assertIn("-Xms2G", texto)
-            for malo in ("", "0G", "4", "abc", "4GB", "9999G"):
-                with self.assertRaises(ValueError):
-                    dedicado.fijar_memoria(raiz, malo)
 
 
 if __name__ == "__main__":

@@ -7,368 +7,395 @@
 <title>Vespera</title>
 <link rel="stylesheet" href="estilo.css">
 </head>
-<body>
+<body class="modo-basico">
 
 <div id="fondo" aria-hidden="true"></div>
 <div id="fondo-oscuro" aria-hidden="true"></div>
-<div id="tinta" aria-hidden="true"></div>
 
 <header class="barra-superior">
   <div class="marca">
     <svg class="marca-simbolo" viewBox="0 0 32 32" aria-hidden="true">
-      <rect x="1" y="1" width="30" height="30" rx="8" fill="#0a0a0a"/>
-      <rect x="2" y="2" width="28" height="28" rx="7" fill="none" stroke="#f2f0ec" stroke-opacity=".18"/>
-      <path d="M7.6 11.4h3.5L16 21.2l4.9-9.8h3.5L17.3 25h-2.6L7.6 11.4Z" fill="#f2f0ec"/>
-      <path d="M16 3.5c.42 2.35 1.45 3.4 3.8 3.85-2.35.45-3.38 1.5-3.8 3.85-.42-2.35-1.45-3.4-3.8-3.85 2.35-.45 3.38-1.5 3.8-3.85Z" fill="#c2181b"/>
+      <rect x="1" y="1" width="30" height="30" rx="8" fill="#1a1424"/>
+      <path d="M7.6 11.4h3.5L16 21.2l4.9-9.8h3.5L17.3 25h-2.6L7.6 11.4Z" fill="#f4efe8"/>
+      <path d="M16 3.5c.42 2.35 1.45 3.4 3.8 3.85-2.35.45-3.38 1.5-3.8 3.85-.42-2.35-1.45-3.4-3.8-3.85 2.35-.45 3.38-1.5 3.8-3.85Z" fill="#e8a15a"/>
     </svg>
     <span class="marca-nombre">Vespera</span>
-    <span class="marca-linea"></span>
-    <span class="marca-sub">Java Edition</span>
   </div>
   <div class="jugador" id="jugador-caja">
     <span class="jugador-avatar" id="jugador-avatar" aria-hidden="true">J</span>
     <span class="jugador-texto">
-      <label for="jugador-nombre">Jugador</label>
+      <label for="jugador-nombre">Cuenta</label>
       <input id="jugador-nombre" maxlength="16" spellcheck="false" autocomplete="off" value="Jugador">
-    </span>
-    <span class="jugador-editar" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
     </span>
   </div>
 </header>
 
 <nav class="sb" id="sb" aria-label="Secciones">
+  <button type="button" class="sb-item activo" data-vista="inicio" aria-label="Inicio">
+    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 4l8 7.5"/><path d="M6.5 10.5V20h11V10.5"/></svg></span>
+    <span class="sb-nombre">Inicio</span>
+  </button>
   <button type="button" class="sb-item" data-vista="instancias" aria-label="Instancias">
-    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg></span>
+    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg></span>
     <span class="sb-nombre">Instancias</span>
   </button>
   <button type="button" class="sb-item" data-vista="mundos" aria-label="Mundos">
-    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 2.6 4.5 5.6 4.5 9s-1.5 6.4-4.5 9c-3-2.6-4.5-5.6-4.5-9S9 5.6 12 3Z"/></svg></span>
+    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 2.6 4.5 5.6 4.5 9s-1.5 6.4-4.5 9c-3-2.6-4.5-5.6-4.5-9S9 5.6 12 3Z"/></svg></span>
     <span class="sb-nombre">Mundos</span>
   </button>
   <button type="button" class="sb-item" data-vista="servidores" aria-label="Servidores">
-    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="1.6"/><rect x="3" y="13" width="18" height="7" rx="1.6"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span>
+    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="1.6"/><rect x="3" y="13" width="18" height="7" rx="1.6"/><path d="M7 7.5h.01M7 16.5h.01"/></svg></span>
     <span class="sb-nombre">Servidores</span>
   </button>
-  <button type="button" class="sb-item solo-experto" data-vista="mods" aria-label="Mods">
-    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z"/><path d="m4 7 8 4 8-4"/><path d="M12 11v10"/></svg></span>
+  <button type="button" class="sb-item" data-vista="mods" aria-label="Mods">
+    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z"/><path d="m4 7 8 4 8-4"/><path d="M12 11v10"/></svg></span>
     <span class="sb-nombre">Mods</span>
   </button>
   <button type="button" class="sb-item solo-experto" data-vista="registro" aria-label="Registro">
-    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/></svg></span>
+    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/></svg></span>
     <span class="sb-nombre">Registro</span>
   </button>
   <button type="button" class="sb-item solo-experto" data-vista="musica" aria-label="Música">
-    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></span>
+    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></span>
     <span class="sb-nombre">Música</span>
   </button>
   <span class="sb-espacio"></span>
   <button type="button" class="sb-item" data-vista="ajustes" aria-label="Ajustes">
-    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
+    <span class="sb-icono" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></span>
     <span class="sb-nombre">Ajustes</span>
   </button>
 </nav>
 
-<main class="hero">
-  <div class="hero-caja">
-    <p class="hero-etiqueta" id="hero-etiqueta">Instancia</p>
-    <h1 class="hero-titulo" id="hero-titulo">—</h1>
-    <p class="hero-meta" id="hero-meta"></p>
-    <p class="pista hero-salud" id="hero-salud"></p>
-    <div class="jugar-caja" id="jugar-caja">
-      <button type="button" id="jugar" class="jugar"><span id="jugar-texto">Jugar</span></button>
-      <button type="button" id="jugar-flecha" class="jugar-flecha"
-              aria-label="Entrar directo a un mundo o servidor"
-              aria-haspopup="true" aria-expanded="false" aria-controls="jugar-menu">
-        <span class="jugar-flecha-icono" aria-hidden="true"></span>
-      </button>
-      <div class="jugar-menu" id="jugar-menu"></div>
+<main class="contenido" id="contenido">
+  <section class="vista activa" id="vista-inicio">
+    <div class="inicio-grid">
+      <div class="hero-caja panel-vidrio">
+        <p class="hero-etiqueta" id="hero-etiqueta">Instancia</p>
+        <h1 class="hero-titulo" id="hero-titulo">—</h1>
+        <p class="hero-meta" id="hero-meta"></p>
+        <p class="hero-cargador" id="hero-cargador"></p>
+        <div class="jugar-caja" id="jugar-caja">
+          <button type="button" id="jugar" class="jugar"><span id="jugar-texto">Jugar</span></button>
+          <button type="button" id="jugar-flecha" class="jugar-flecha"
+                  aria-label="Entrar directo a un mundo o servidor"
+                  aria-haspopup="true" aria-expanded="false" aria-controls="jugar-menu">
+            <span class="jugar-flecha-icono" aria-hidden="true"></span>
+          </button>
+          <div class="jugar-menu" id="jugar-menu"></div>
+        </div>
+        <p class="aviso" id="aviso" role="status" aria-live="polite"></p>
+        <div class="crash-caja oculto" id="crash-caja" role="alert">
+          <p id="crash-texto"></p>
+          <button type="button" class="mini" id="crash-log">Abrir registro</button>
+        </div>
+        <div class="hero-acciones">
+          <button type="button" class="enlace" data-accion="abrir-juego">Abrir carpeta</button>
+          <span class="punto-sep">·</span>
+          <button type="button" class="enlace" data-accion="ver-mundos">Mundos</button>
+          <span class="punto-sep">·</span>
+          <button type="button" class="enlace" data-accion="ver-ajustes">Ajustes</button>
+        </div>
+      </div>
+      <div class="inicio-lado">
+        <div class="vista-cabeza">
+          <span class="rotulo">Tus instancias</span>
+          <button type="button" class="mini" id="nueva-inicio">+ Nueva</button>
+        </div>
+        <div class="lista-tarjetas lista-instancias" id="lista-instancias-inicio"></div>
+      </div>
     </div>
-    <p class="aviso" id="aviso" role="status" aria-live="polite"></p>
-    <div class="hero-acciones">
-      <button type="button" class="enlace" data-accion="abrir-juego">Abrir carpeta</button>
-      <span class="punto-sep">·</span>
-      <button type="button" class="enlace" data-accion="ver-mundos">Mundos</button>
-      <span class="punto-sep">·</span>
-      <button type="button" class="enlace" data-accion="ver-ajustes">Ajustes</button>
+  </section>
+
+  <section class="vista" id="vista-instancias">
+    <div class="vista-cabeza">
+      <span class="rotulo" id="instancias-cuenta">0 instancias</span>
+      <div class="vista-botones">
+        <button type="button" class="mini" id="pack-importar">Importar pack</button>
+        <button type="button" class="mini" id="nueva">+ Nueva instancia</button>
+        <input type="file" id="archivo-pack" accept=".mrpack,.zip,application/zip" hidden>
+      </div>
     </div>
-  </div>
+    <p class="pista" id="pack-pista">Importá un .mrpack de Modrinth o un .zip con mods. Un zip de CurseForge que solo lista IDs no se puede bajar sin clave de API.</p>
+    <div class="fila pack-zip oculto" id="pack-zip-campos">
+      <input id="pack-mc" placeholder="versión de Minecraft, ej. 1.20.1" maxlength="20" aria-label="Versión de Minecraft">
+      <select id="pack-cargador" aria-label="Cargador">
+        <option value="fabric">Fabric</option>
+        <option value="quilt">Quilt</option>
+        <option value="forge">Forge</option>
+        <option value="neoforge">NeoForge</option>
+      </select>
+      <button type="button" class="mini" id="pack-confirmar">Importar zip</button>
+    </div>
+    <input id="buscar" class="buscador campo-buscar" type="search" placeholder="filtrar por nombre o versión…" autocomplete="off">
+    <div class="lista-tarjetas lista-instancias" id="lista-instancias"></div>
+  </section>
+
+  <section class="vista" id="vista-mundos">
+    <div class="vista-cabeza">
+      <span class="rotulo" id="mundos-cuenta">0 mundos</span>
+      <div class="vista-botones">
+        <button type="button" class="mini" id="mundo-importar">Importar .zip</button>
+        <button type="button" class="mini" id="mundo-nuevo">Crear mundo</button>
+        <input type="file" id="archivo-mundo" accept=".zip,application/zip" hidden>
+      </div>
+    </div>
+    <div class="lista-tarjetas" id="lista-mundos"></div>
+  </section>
+
+  <section class="vista" id="vista-servidores">
+    <div class="vista-cabeza">
+      <span class="rotulo" id="servidores-cuenta">0 servidores</span>
+      <button type="button" class="mini" id="servidor-nuevo">+ Agregar</button>
+    </div>
+    <form class="form-inline oculto" id="form-servidor">
+      <input id="servidor-nombre" placeholder="Nombre" maxlength="30" required>
+      <input id="servidor-ip" placeholder="ip o ip:puerto" maxlength="80"
+             autocomplete="off" spellcheck="false" required>
+      <button type="submit" class="mini">Guardar</button>
+    </form>
+    <div class="lista-tarjetas" id="lista-servidores"></div>
+  </section>
+
+  <section class="vista" id="vista-mods">
+    <div class="vista-cabeza">
+      <span class="rotulo" id="mods-cuenta">Mods</span>
+      <div class="vista-botones">
+        <button type="button" class="mini" id="mods-carpeta">Abrir mods</button>
+      </div>
+    </div>
+    <p class="pista" id="mods-estado"></p>
+    <form class="fila" id="form-mods">
+      <input id="mods-q" placeholder="buscar en Modrinth…" autocomplete="off" spellcheck="false">
+      <button type="submit" class="mini" id="mods-buscar">Buscar</button>
+    </form>
+    <div class="lista-tarjetas" id="lista-mods-busqueda"></div>
+    <div class="vista-cabeza">
+      <span class="rotulo">Instalados</span>
+    </div>
+    <div class="lista-tarjetas" id="lista-mods"></div>
+  </section>
+
+  <section class="vista" id="vista-registro">
+    <div class="vista-cabeza">
+      <span class="rotulo" id="log-resumen">registro</span>
+      <div class="vista-botones">
+        <select id="log-fuente" class="mini">
+          <option value="juego">Juego</option>
+          <option value="arranque">Arranque</option>
+        </select>
+        <button type="button" class="mini" id="log-refrescar">Refrescar</button>
+      </div>
+    </div>
+    <div class="fila fila-log">
+      <input id="log-filtro" placeholder="filtrar líneas…" autocomplete="off" spellcheck="false">
+      <label class="mini casilla">
+        <input id="log-auto" type="checkbox" checked>
+        <span>auto</span>
+      </label>
+    </div>
+    <pre class="caja-log" id="caja-log"></pre>
+  </section>
+
+  <section class="vista" id="vista-musica">
+    <form class="fila musica-busca" id="form-musica">
+      <input id="musica-q" placeholder="canción, artista, álbum…" autocomplete="off" spellcheck="false">
+      <button type="submit" class="mini" id="musica-buscar-btn">Buscar</button>
+    </form>
+    <div class="m-tabs" role="tablist">
+      <button type="button" class="m-tab activa" data-mtab="buscar" role="tab">Buscar</button>
+      <button type="button" class="m-tab" data-mtab="cola" role="tab">Cola <b id="m-cola-cuenta">0</b></button>
+      <button type="button" class="m-tab" data-mtab="favoritos" role="tab">Favoritos <b id="m-fav-cuenta">0</b></button>
+      <button type="button" class="m-tab" data-mtab="listas" role="tab">Listas <b id="m-listas-cuenta">0</b></button>
+      <button type="button" class="m-tab m-tab-spotify" data-mtab="spotify" role="tab">Spotify <b>+</b></button>
+    </div>
+    <p class="pista m-estado" id="musica-estado"></p>
+    <div class="m-panel activa" id="musica-panel-buscar">
+      <div class="lista-tarjetas m-lista" id="musica-resultados"></div>
+    </div>
+    <div class="m-panel" id="musica-panel-cola">
+      <div class="fila m-cola-acciones">
+        <button type="button" class="mini m-autoplay activo" id="musica-autoplay" aria-pressed="true">Autoplay: encendido</button>
+        <button type="button" class="mini m-aleatorio" id="musica-aleatorio" aria-pressed="false">Aleatorio: apagado</button>
+        <button type="button" class="mini" id="musica-vaciar-cola">Vaciar cola</button>
+      </div>
+      <div class="lista-tarjetas m-lista" id="musica-cola"></div>
+      <div class="m-sug-caja" id="musica-sugerencias-caja" hidden>
+        <div class="m-sug-titulo">Sugerencias para seguir</div>
+        <div class="lista-tarjetas m-lista" id="musica-sugerencias"></div>
+      </div>
+    </div>
+    <div class="m-panel" id="musica-panel-favoritos">
+      <form class="fila musica-importar" id="form-importar-fav">
+        <input id="musica-importar-fav-url" placeholder="enlace de lista de YouTube para importar a Favoritos…" autocomplete="off" spellcheck="false">
+        <button type="submit" class="mini" id="musica-importar-fav-btn">Importar</button>
+      </form>
+      <div class="lista-tarjetas m-lista" id="musica-favoritos"></div>
+    </div>
+    <div class="m-panel" id="musica-panel-listas">
+      <form class="fila musica-nueva-lista" id="form-lista">
+        <input id="musica-lista-nombre" placeholder="nombre de la lista nueva" maxlength="60" autocomplete="off">
+        <button type="submit" class="mini">Crear</button>
+      </form>
+      <form class="fila musica-importar" id="form-importar-lista">
+        <input id="musica-importar-url" placeholder="pegar enlace de playlist de YouTube…" autocomplete="off" spellcheck="false">
+        <input id="musica-importar-nombre" class="m-importar-nombre" placeholder="nombre (opcional)" maxlength="60" autocomplete="off">
+        <button type="submit" class="mini" id="musica-importar-btn">Importar YT</button>
+      </form>
+      <div class="lista-tarjetas m-lista" id="musica-listas"></div>
+    </div>
+    <div class="m-panel" id="musica-panel-spotify">
+      <form class="fila musica-busca" id="form-spotify">
+        <input id="spotify-q" placeholder="enlace de Spotify o canción, artista, álbum…" autocomplete="off" spellcheck="false">
+        <button type="submit" class="mini" id="spotify-buscar-btn">Abrir +</button>
+      </form>
+      <p class="pista m-spotify-nota" id="spotify-nota">Spotify + · suena en el reproductor, sin anuncios.</p>
+      <div class="m-spotify-resultado" id="spotify-resultado"></div>
+    </div>
+  </section>
+
+  <section class="vista" id="vista-ajustes">
+    <div class="aj-bloque panel-vidrio">
+      <div class="aj-titulo">Cuenta</div>
+      <div class="campo">
+        <label for="cuenta-modo">Cuenta</label>
+        <select id="cuenta-modo">
+          <option value="offline">Nombre libre</option>
+          <option value="microsoft">Mi cuenta de Microsoft</option>
+        </select>
+        <div class="fila">
+          <span class="pista" id="cuenta-estado">sin cuenta conectada</span>
+          <button type="button" class="mini" id="cuenta-entrar">Entrar</button>
+        </div>
+        <p class="pista oculto" id="cuenta-codigo"></p>
+      </div>
+    </div>
+
+    <div class="aj-bloque panel-vidrio">
+      <div class="aj-titulo">Interfaz</div>
+      <div class="campo">
+        <label for="ajuste-modo-interfaz">Modo de la interfaz</label>
+        <div class="fila">
+          <select id="ajuste-modo-interfaz">
+            <option value="guiado">Básica · jugar, instancias, mundos, servidores, mods y RAM</option>
+            <option value="experto">Experta · registro, versión manual, GPU, JVM y exportar</option>
+          </select>
+          <button type="button" class="mini" id="ajuste-modo-guardar">Guardar</button>
+        </div>
+        <p class="pista">La RAM se ve en los dos modos. El modo experto suma registro, resolución, GPU, argumentos JVM, gestión detallada y exportar.</p>
+      </div>
+      <div class="fila">
+        <button type="button" class="mini" id="global-guardar">Guardar ajustes generales</button>
+        <button type="button" class="mini" id="reabrir-asistente">Abrir asistente</button>
+        <button type="button" class="mini solo-dev oculto" id="probar-usuario-nuevo">Probar usuario nuevo</button>
+      </div>
+    </div>
+
+    <div class="aj-bloque panel-vidrio">
+      <div class="aj-titulo">Fondo de pantalla</div>
+      <div class="campo">
+        <div class="fila">
+          <button type="button" class="mini" id="fondo-elegir">Elegir imagen o vídeo</button>
+          <button type="button" class="mini" id="fondo-quitar">Quitar</button>
+        </div>
+        <p class="pista" id="fondo-pista">sin fondo propio · se usa el de fábrica</p>
+      </div>
+      <div class="campo">
+        <label for="fondo-oscuro-mando">Oscurecer fondo <b id="fondo-oscuro-valor">0%</b></label>
+        <input id="fondo-oscuro-mando" type="range" min="0" max="100" step="5" value="0">
+      </div>
+      <div class="campo">
+        <div class="fila-entre">
+          <label for="ajuste-cristal">Estilo cristal</label>
+          <label class="interruptor">
+            <input id="ajuste-cristal" type="checkbox" checked>
+            <span class="interruptor-pista" aria-hidden="true"></span>
+          </label>
+        </div>
+        <p class="pista">cristal solo en barras y paneles, con texto legible</p>
+      </div>
+    </div>
+
+    <div class="aj-bloque panel-vidrio">
+      <div class="aj-titulo" id="ajuste-instancia-titulo">Instancia activa</div>
+      <div class="campo">
+        <label for="ajuste-nombre">Nombre</label>
+        <input id="ajuste-nombre" maxlength="30">
+      </div>
+      <div class="campo solo-experto">
+        <label for="ajuste-version">Versión</label>
+        <div class="fila">
+          <input id="ajuste-version" maxlength="40" spellcheck="false">
+          <button type="button" class="mini" id="ajuste-version-buscar">Buscar</button>
+        </div>
+        <p class="pista" id="ajuste-java"></p>
+      </div>
+      <p class="pista" id="ajuste-java-guiado"></p>
+      <div class="campo solo-experto">
+        <label>Cargador</label>
+        <div class="fila-entre">
+          <span class="pista" id="ajuste-cargador-estado">Vanilla</span>
+          <button type="button" class="mini oculto" id="ajuste-cargador">Reinstalar cargador</button>
+        </div>
+      </div>
+      <div class="campo">
+        <label for="ajuste-ram">RAM <b id="ram-valor">6.0 GB</b></label>
+        <input id="ajuste-ram" type="range" min="1024" max="16384" step="512">
+      </div>
+      <div class="fila solo-experto">
+        <div class="campo wz-mitad">
+          <label for="ajuste-ancho">Ancho</label>
+          <input id="ajuste-ancho" type="number" min="320" max="7680" step="10">
+        </div>
+        <div class="campo wz-mitad">
+          <label for="ajuste-alto">Alto</label>
+          <input id="ajuste-alto" type="number" min="240" max="4320" step="10">
+        </div>
+      </div>
+      <div class="campo solo-experto">
+        <label for="ajuste-gpu">Gráficos <b id="gpu-actual">automático</b></label>
+        <div class="fila">
+          <select id="ajuste-gpu">
+            <option value="">automático · decide Windows</option>
+          </select>
+          <button type="button" id="gpu-detectar" class="fantasma">Detectar</button>
+        </div>
+        <p class="pista" id="gpu-pista">elegí la placa dedicada si el juego va lento en pantalla completa</p>
+      </div>
+      <div class="campo solo-experto">
+        <label for="ajuste-jvm">Argumentos JVM</label>
+        <input id="ajuste-jvm" maxlength="500" spellcheck="false" placeholder="-XX:+UseZGC">
+      </div>
+      <div class="campo">
+        <div class="fila-entre">
+          <label for="ajuste-shaders">Shaders <b id="shaders-estado">apagados</b></label>
+          <label class="interruptor">
+            <input id="ajuste-shaders" type="checkbox">
+            <span class="interruptor-pista" aria-hidden="true"></span>
+          </label>
+        </div>
+        <p class="pista" id="shaders-pista">Complementary Reimagined · se descarga la primera vez</p>
+      </div>
+      <div class="campo solo-experto">
+        <div class="fila">
+          <button type="button" class="mini" id="shader-importar">Importar shader (.zip)</button>
+        </div>
+        <input type="file" id="archivo-shader" accept=".zip,application/zip" hidden>
+      </div>
+      <div class="fila-acciones">
+        <button type="button" class="mini" id="ajuste-guardar">Guardar</button>
+        <button type="button" class="mini" id="ajuste-duplicar">Duplicar instancia</button>
+        <button type="button" class="mini solo-experto" id="ajuste-exportar">Exportar</button>
+        <button type="button" class="mini peligro" id="ajuste-borrar">Eliminar instancia</button>
+      </div>
+    </div>
+  </section>
 </main>
 
-<div class="drawer-fondo" id="drawer-fondo"></div>
-
-<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Panel lateral">
-  <div class="drawer-cabeza">
-    <span class="rotulo" id="drawer-titulo">Instancias</span>
-    <button type="button" class="cerrar" id="drawer-cerrar" aria-label="Cerrar panel">×</button>
-  </div>
-
-  <div class="drawer-cuerpo">
-
-    <div class="vista" id="vista-instancias">
-      <div class="vista-cabeza">
-        <span class="rotulo" id="instancias-cuenta">0 instancias</span>
-        <div class="vista-botones">
-          <button type="button" class="mini" id="nueva">+ Nueva instancia</button>
-        </div>
-      </div>
-      <input id="buscar" class="buscador campo-buscar" type="search" placeholder="filtrar por nombre o versión…" autocomplete="off">
-      <div class="lista-tarjetas lista-instancias" id="lista-instancias"></div>
-    </div>
-
-    <div class="vista" id="vista-mundos">
-      <div class="vista-cabeza">
-        <span class="rotulo" id="mundos-cuenta">0 mundos</span>
-        <div class="vista-botones">
-          <button type="button" class="mini" id="mundo-importar">Importar .zip</button>
-          <button type="button" class="mini" id="mundo-nuevo">Crear mundo</button>
-          <input type="file" id="archivo-mundo" accept=".zip,application/zip" hidden>
-        </div>
-      </div>
-      <div class="lista-tarjetas" id="lista-mundos"></div>
-    </div>
-
-    <div class="vista" id="vista-servidores">
-      <div class="vista-cabeza">
-        <span class="rotulo" id="servidores-cuenta">0 servidores</span>
-        <button type="button" class="mini" id="servidor-nuevo">+ Agregar</button>
-      </div>
-      <form class="form-inline oculto" id="form-servidor">
-        <input id="servidor-nombre" placeholder="Nombre" maxlength="30" required>
-        <input id="servidor-ip" placeholder="ip o ip:puerto" maxlength="80"
-               autocomplete="off" spellcheck="false" required>
-        <button type="submit" class="mini">Guardar</button>
-      </form>
-      <div class="lista-tarjetas" id="lista-servidores"></div>
-    </div>
-
-    <div class="vista" id="vista-mods">
-      <div class="vista-cabeza">
-        <span class="rotulo" id="mods-cuenta">Paquete</span>
-        <div class="vista-botones">
-          <button type="button" class="mini" id="mods-carpeta">Abrir mods</button>
-          <button type="button" class="mini" id="mods-instalar">Instalar paquete</button>
-        </div>
-      </div>
-      <p class="pista" id="mods-estado"></p>
-      <div class="lista-tarjetas" id="lista-mods"></div>
-      <p class="pista" id="mods-amigo"></p>
-    </div>
-
-    <div class="vista" id="vista-registro">
-      <div class="vista-cabeza">
-        <span class="rotulo" id="log-resumen">registro</span>
-        <div class="vista-botones">
-          <select id="log-fuente" class="mini">
-            <option value="juego">Juego</option>
-            <option value="arranque">Arranque</option>
-            <option value="servidor">Servidor</option>
-          </select>
-          <button type="button" class="mini" id="log-refrescar">Refrescar</button>
-        </div>
-      </div>
-      <div class="fila fila-log">
-        <input id="log-filtro" placeholder="filtrar líneas…" autocomplete="off" spellcheck="false">
-        <label class="mini casilla">
-          <input id="log-auto" type="checkbox" checked>
-          <span>auto</span>
-        </label>
-      </div>
-      <pre class="caja-log" id="caja-log"></pre>
-    </div>
-
-    <div class="vista" id="vista-musica">
-      <form class="fila musica-busca" id="form-musica">
-        <input id="musica-q" placeholder="canción, artista, álbum…" autocomplete="off" spellcheck="false">
-        <button type="submit" class="mini" id="musica-buscar-btn">Buscar</button>
-      </form>
-      <div class="m-tabs" role="tablist">
-        <button type="button" class="m-tab activa" data-mtab="buscar" role="tab">Buscar</button>
-        <button type="button" class="m-tab" data-mtab="cola" role="tab">Cola <b id="m-cola-cuenta">0</b></button>
-        <button type="button" class="m-tab" data-mtab="favoritos" role="tab">Favoritos <b id="m-fav-cuenta">0</b></button>
-        <button type="button" class="m-tab" data-mtab="listas" role="tab">Listas <b id="m-listas-cuenta">0</b></button>
-        <button type="button" class="m-tab m-tab-spotify" data-mtab="spotify" role="tab">Spotify <b>+</b></button>
-      </div>
-      <p class="pista m-estado" id="musica-estado"></p>
-
-      <div class="m-panel activa" id="musica-panel-buscar">
-        <div class="lista-tarjetas m-lista" id="musica-resultados"></div>
-      </div>
-      <div class="m-panel" id="musica-panel-cola">
-        <div class="fila m-cola-acciones">
-          <button type="button" class="mini m-autoplay activo" id="musica-autoplay" aria-pressed="true" title="Agrega sugerencias relacionadas cuando termina la cola">Autoplay: encendido</button>
-          <button type="button" class="mini m-aleatorio" id="musica-aleatorio" aria-pressed="false" title="Siguen el orden de la cola">Aleatorio: apagado</button>
-          <button type="button" class="mini" id="musica-vaciar-cola">Vaciar cola</button>
-        </div>
-        <div class="lista-tarjetas m-lista" id="musica-cola"></div>
-        <div class="m-sug-caja" id="musica-sugerencias-caja" hidden>
-          <div class="m-sug-titulo">Sugerencias para seguir</div>
-          <div class="lista-tarjetas m-lista" id="musica-sugerencias"></div>
-        </div>
-      </div>
-      <div class="m-panel" id="musica-panel-favoritos">
-        <form class="fila musica-importar" id="form-importar-fav">
-          <input id="musica-importar-fav-url" placeholder="enlace de lista de YouTube para importar a Favoritos…" autocomplete="off" spellcheck="false">
-          <button type="submit" class="mini" id="musica-importar-fav-btn">Importar</button>
-        </form>
-        <div class="lista-tarjetas m-lista" id="musica-favoritos"></div>
-      </div>
-      <div class="m-panel" id="musica-panel-listas">
-        <form class="fila musica-nueva-lista" id="form-lista">
-          <input id="musica-lista-nombre" placeholder="nombre de la lista nueva" maxlength="60" autocomplete="off">
-          <button type="submit" class="mini">Crear</button>
-        </form>
-        <form class="fila musica-importar" id="form-importar-lista">
-          <input id="musica-importar-url" placeholder="pegar enlace de playlist de YouTube…" autocomplete="off" spellcheck="false">
-          <input id="musica-importar-nombre" class="m-importar-nombre" placeholder="nombre (opcional)" maxlength="60" autocomplete="off">
-          <button type="submit" class="mini" id="musica-importar-btn">Importar YT</button>
-        </form>
-        <div class="lista-tarjetas m-lista" id="musica-listas"></div>
-      </div>
-      <div class="m-panel" id="musica-panel-spotify">
-        <form class="fila musica-busca" id="form-spotify">
-          <input id="spotify-q" placeholder="enlace de Spotify o canción, artista, álbum…" autocomplete="off" spellcheck="false">
-          <button type="submit" class="mini" id="spotify-buscar-btn">Abrir +</button>
-        </form>
-        <p class="pista m-spotify-nota" id="spotify-nota">Spotify + · suena en el reproductor, sin anuncios.</p>
-        <div class="m-spotify-resultado" id="spotify-resultado"></div>
-      </div>
-    </div>
-
-    <div class="vista" id="vista-ajustes">
-      <div class="aj-bloque">
-        <div class="aj-titulo">Cuenta</div>
-        <div class="campo">
-          <label for="cuenta-modo">Cuenta</label>
-          <select id="cuenta-modo">
-            <option value="offline">Nombre libre</option>
-            <option value="microsoft">Mi cuenta de Microsoft</option>
-          </select>
-          <div class="fila">
-            <span class="pista" id="cuenta-estado">sin cuenta conectada</span>
-            <button type="button" class="mini" id="cuenta-entrar">Entrar</button>
-          </div>
-          <p class="pista oculto" id="cuenta-codigo"></p>
-        </div>
-      </div>
-
-      <div class="aj-bloque">
-        <div class="aj-titulo">Interfaz</div>
-        <div class="campo">
-          <label for="ajuste-modo-interfaz">Modo de la interfaz</label>
-          <div class="fila">
-            <select id="ajuste-modo-interfaz">
-              <option value="guiado">Básica · directa, solo lo necesario</option>
-              <option value="experto">Experta · todas las herramientas</option>
-            </select>
-            <button type="button" class="mini" id="ajuste-modo-guardar">Guardar</button>
-          </div>
-          <p class="pista">La Básica oculta Mods, Registro y Música y deja Ajustes en lo esencial. La Experta muestra todo el control. Se aplica al guardar.</p>
-        </div>
-        <div class="fila">
-          <button type="button" class="mini" id="global-guardar">Guardar ajustes generales</button>
-          <button type="button" class="mini" id="reabrir-asistente">Abrir asistente</button>
-          <button type="button" class="mini" id="probar-usuario-nuevo">Probar usuario nuevo</button>
-        </div>
-      </div>
-
-      <div class="aj-bloque">
-        <div class="aj-titulo">Fondo de pantalla</div>
-        <div class="campo">
-          <div class="fila">
-            <button type="button" class="mini" id="fondo-elegir">Elegir imagen o vídeo</button>
-            <button type="button" class="mini" id="fondo-quitar">Quitar</button>
-          </div>
-          <p class="pista" id="fondo-pista">sin fondo propio · se usa el de fábrica</p>
-        </div>
-        <div class="campo">
-          <label for="fondo-oscuro-mando">Oscurecer fondo <b id="fondo-oscuro-valor">0%</b></label>
-          <input id="fondo-oscuro-mando" type="range" min="0" max="100" step="5" value="0">
-          <p class="pista">se aplica sobre la imagen, el vídeo o el fondo de fábrica</p>
-        </div>
-        <div class="campo">
-          <div class="fila-entre">
-            <label for="ajuste-cristal">Estilo cristal</label>
-            <label class="interruptor">
-              <input id="ajuste-cristal" type="checkbox">
-              <span class="interruptor-pista" aria-hidden="true"></span>
-            </label>
-          </div>
-          <p class="pista">paneles translúcidos y reflejos suaves en toda la interfaz</p>
-        </div>
-      </div>
-
-      <div class="aj-bloque">
-        <div class="aj-titulo" id="ajuste-instancia-titulo">Instancia activa</div>
-        <div class="campo">
-          <label for="ajuste-nombre">Nombre</label>
-          <input id="ajuste-nombre" maxlength="30">
-        </div>
-        <div class="campo solo-experto">
-          <label for="ajuste-version">Versión</label>
-          <div class="fila">
-            <input id="ajuste-version" maxlength="40" spellcheck="false">
-            <button type="button" class="mini" id="ajuste-version-buscar">Buscar</button>
-          </div>
-          <p class="pista" id="ajuste-java"></p>
-        </div>
-        <div class="campo solo-experto">
-          <label>Cargador</label>
-          <div class="fila-entre">
-            <span class="pista" id="ajuste-cargador-estado">Vanilla</span>
-            <button type="button" class="mini oculto" id="ajuste-cargador">Reinstalar cargador</button>
-          </div>
-        </div>
-        <div class="campo">
-          <label for="ajuste-ram">RAM <b id="ram-valor">6.0 GB</b></label>
-          <input id="ajuste-ram" type="range" min="1024" max="16384" step="512">
-        </div>
-        <div class="fila solo-experto">
-          <div class="campo wz-mitad">
-            <label for="ajuste-ancho">Ancho</label>
-            <input id="ajuste-ancho" type="number" min="320" max="7680" step="10">
-          </div>
-          <div class="campo wz-mitad">
-            <label for="ajuste-alto">Alto</label>
-            <input id="ajuste-alto" type="number" min="240" max="4320" step="10">
-          </div>
-        </div>
-        <div class="campo solo-experto">
-          <label for="ajuste-gpu">Gráficos <b id="gpu-actual">automático</b></label>
-          <div class="fila">
-            <select id="ajuste-gpu">
-              <option value="">automático · decide Windows</option>
-            </select>
-            <button type="button" id="gpu-detectar" class="fantasma">Detectar</button>
-          </div>
-          <p class="pista" id="gpu-pista">elegí la placa dedicada si el juego va lento en pantalla completa</p>
-        </div>
-        <div class="campo">
-          <div class="fila-entre">
-            <label for="ajuste-shaders">Shaders <b id="shaders-estado">apagados</b></label>
-            <label class="interruptor">
-              <input id="ajuste-shaders" type="checkbox">
-              <span class="interruptor-pista" aria-hidden="true"></span>
-            </label>
-          </div>
-          <p class="pista" id="shaders-pista">Complementary Reimagined · realismo · se descarga la primera vez</p>
-        </div>
-        <div class="campo">
-          <div class="fila">
-            <button type="button" class="mini" id="shader-importar">Importar shader (.zip)</button>
-          </div>
-          <input type="file" id="archivo-shader" accept=".zip,application/zip" hidden>
-          <p class="pista">suelta un .zip con su carpeta shaders/ y queda instalado y activo</p>
-        </div>
-        <div class="fila-acciones">
-          <button type="button" class="mini" id="ajuste-guardar">Guardar</button>
-          <button type="button" class="mini peligro" id="ajuste-borrar">Eliminar instancia</button>
-        </div>
-      </div>
-    </div>
-
-  </div>
-</aside>
+<footer class="estado-tira" id="estado-tira">
+  <span id="estado-java">Java · —</span>
+  <span id="estado-ram">RAM · —</span>
+  <span id="estado-descarga">Sin descargas</span>
+</footer>
 
 <div class="player-bar" id="player-bar" hidden>
   <img class="player-portada" id="player-portada" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
@@ -377,16 +404,16 @@
     <div class="player-canal" id="player-canal"></div>
   </div>
   <div class="player-controles">
-    <button type="button" class="p-btn p-aleatorio" id="player-aleatorio" aria-label="Aleatorio" aria-pressed="false" title="Aleatorio: apagado">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/></svg>
+    <button type="button" class="p-btn p-aleatorio" id="player-aleatorio" aria-label="Aleatorio" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/></svg>
     </button>
-    <button type="button" class="p-btn" id="player-prev" aria-label="Anterior">
+    <button type="button" class="p-btn" id="player-prev" aria-label="Anterior" title="Anterior">
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14l-11-7z"/></svg>
     </button>
-    <button type="button" class="p-btn p-play" id="player-play" aria-label="Reproducir">
+    <button type="button" class="p-btn p-play" id="player-play" aria-label="Reproducir" title="Reproducir">
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
     </button>
-    <button type="button" class="p-btn" id="player-next" aria-label="Siguiente">
+    <button type="button" class="p-btn" id="player-next" aria-label="Siguiente" title="Siguiente">
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>
     </button>
   </div>
@@ -396,7 +423,7 @@
     <span class="p-tiempo" id="player-duracion">0:00</span>
   </div>
   <div class="player-extras">
-    <button type="button" class="p-btn p-texto p-autoplay activo" id="player-autoplay" aria-label="Autoplay" aria-pressed="true" title="Autoplay: activado (sigue con sugerencias)">auto</button>
+    <button type="button" class="p-btn p-texto p-autoplay activo" id="player-autoplay" aria-label="Autoplay" aria-pressed="true">auto</button>
     <button type="button" class="p-btn p-texto" id="player-fav" aria-label="Favorito">fav</button>
     <select id="player-lista" class="p-lista" aria-label="Guardar en lista">
       <option value="">guardar en lista…</option>
@@ -413,42 +440,32 @@
     <header class="wizard-cabeza">
       <div class="wizard-marca">
         <span class="marca">
-          <svg class="marca-simbolo" viewBox="0 0 32 32" aria-hidden="true">
-            <rect x="1" y="1" width="30" height="30" rx="8" fill="#0a0a0a"/>
-            <rect x="2" y="2" width="28" height="28" rx="7" fill="none" stroke="#f2f0ec" stroke-opacity=".18"/>
-            <path d="M7.6 11.4h3.5L16 21.2l4.9-9.8h3.5L17.3 25h-2.6L7.6 11.4Z" fill="#f2f0ec"/>
-            <path d="M16 3.5c.42 2.35 1.45 3.4 3.8 3.85-2.35.45-3.38 1.5-3.8 3.85-.42-2.35-1.45-3.4-3.8-3.85 2.35-.45 3.38-1.5 3.8-3.85Z" fill="#c2181b"/>
-          </svg>
           <span class="marca-nombre">Vespera</span>
-          <span class="marca-linea"></span>
           <span class="marca-sub" id="wizard-modo-etiqueta">asistente</span>
         </span>
       </div>
       <ol class="wizard-pasos" id="wizard-pasos"></ol>
       <button type="button" class="cerrar" id="wizard-cerrar" aria-label="Cerrar asistente">×</button>
     </header>
-
     <div class="wizard-cuerpo">
       <section class="wz-paso" data-paso="modo">
         <p class="wz-kicker">primeros pasos</p>
         <h2 class="wz-titulo" id="wizard-titulo">Bienvenido a Vespera</h2>
-        <p class="wz-texto">Elegí cómo querés arrancar. La Básica te pide solo lo justo y te deja jugando; la Experta te da control de todo. Podés cambiarlo cuando quieras en Ajustes.</p>
+        <p class="wz-texto">Elegí cómo querés arrancar. La Básica te pide solo lo justo; la Experta te da control de todo. Podés cambiarlo en Ajustes.</p>
         <div class="wz-opciones" id="wz-modos">
           <button type="button" class="wz-opcion elegida" data-wmodo="guiado">
             <b>Básica</b>
-            <span>Directa: nombre, versión y jugar. Java, RAM y ventana se eligen solos.</span>
+            <span>Nombre, versión, cargador, RAM y jugar.</span>
           </button>
           <button type="button" class="wz-opcion" data-wmodo="experto">
             <b>Experta</b>
-            <span>Control total: Java, cargador, RAM, ventana y todas las secciones.</span>
+            <span>Java, ventana, registro y el resto de herramientas.</span>
           </button>
         </div>
       </section>
-
       <section class="wz-paso" data-paso="jugador">
         <p class="wz-kicker">jugador</p>
         <h2 class="wz-titulo">¿Cómo te llamás en el juego?</h2>
-        <p class="wz-texto">Este nombre aparece en el menú y en los mundos locales.</p>
         <div class="campo">
           <label for="wz-jugador">Nombre de jugador</label>
           <input id="wz-jugador" maxlength="16" spellcheck="false" autocomplete="off" placeholder="Jugador">
@@ -466,11 +483,10 @@
           <p class="pista oculto" id="wz-cuenta-codigo"></p>
         </div>
       </section>
-
       <section class="wz-paso" data-paso="java">
         <p class="wz-kicker">java</p>
         <h2 class="wz-titulo">Java para correr Minecraft</h2>
-        <p class="wz-texto">Vespera revisa qué Java tenés instalado. Si falta el que pide tu versión, lo baja de Adoptium (Temurin, oficial y gratuito).</p>
+        <p class="wz-texto">Si falta el Java que pide tu versión, Vespera lo baja de Adoptium.</p>
         <div class="wz-java-lista" id="wz-java-lista"></div>
         <div class="wz-java-bajar">
           <span class="rotulo">Bajar uno que falte</span>
@@ -486,11 +502,9 @@
           <button type="button" class="mini" id="wz-java-refrescar">Volver a detectar</button>
         </div>
       </section>
-
       <section class="wz-paso" data-paso="version">
         <p class="wz-kicker">minecraft</p>
         <h2 class="wz-titulo">Elegí la versión de Minecraft</h2>
-        <p class="wz-texto">Cualquier versión del manifiesto oficial: desde las más nuevas hasta las clásicas.</p>
         <div class="fila">
           <input id="wz-version-buscar" placeholder="26.3, 1.20.1, 1.21…" spellcheck="false" autocomplete="off">
           <button type="button" class="mini" id="wz-version-tipo">Solo estables</button>
@@ -498,11 +512,9 @@
         <div class="lista-versiones wz-versiones" id="wz-lista-versiones"></div>
         <p class="pista" id="wz-version-java">ninguna versión elegida</p>
       </section>
-
       <section class="wz-paso" data-paso="cargador">
         <p class="wz-kicker">mods</p>
         <h2 class="wz-titulo">¿Vanilla o con mods?</h2>
-        <p class="wz-texto">Vanilla es el juego tal cual. Forge, NeoForge, Fabric y Quilt permiten cargar mods.</p>
         <div class="wz-cargadores" id="wz-cargadores"></div>
         <div class="campo" id="wz-cargador-version-campo">
           <label for="wz-cargador-version">Versión del cargador</label>
@@ -510,7 +522,6 @@
         </div>
         <p class="pista" id="wz-cargador-pista"></p>
       </section>
-
       <section class="wz-paso" data-paso="ajustes">
         <p class="wz-kicker">instancia</p>
         <h2 class="wz-titulo">Últimos detalles</h2>
@@ -522,7 +533,7 @@
           <label for="wz-ram">Memoria RAM <b id="wz-ram-valor">6.0 GB</b></label>
           <input id="wz-ram" type="range" min="1024" max="16384" step="512" value="6144">
         </div>
-        <div class="fila">
+        <div class="fila solo-experto">
           <div class="campo wz-mitad">
             <label for="wz-ancho">Ancho de ventana</label>
             <input id="wz-ancho" type="number" min="320" max="7680" step="10" value="1280">
@@ -534,10 +545,9 @@
         </div>
         <div class="campo">
           <label for="wz-nota">Nota <span class="wz-opcional">(opcional)</span></label>
-          <input id="wz-nota" maxlength="30" placeholder="Para jugar con amigos, survival…">
+          <input id="wz-nota" maxlength="30" placeholder="Survival, amigos…">
         </div>
       </section>
-
       <section class="wz-paso" data-paso="instalar">
         <p class="wz-kicker">listo</p>
         <h2 class="wz-titulo" id="wz-instalar-titulo">Todo listo para crear tu instancia</h2>
@@ -546,7 +556,6 @@
         <p class="pista wz-error" id="wz-error"></p>
       </section>
     </div>
-
     <footer class="wizard-pie">
       <button type="button" class="mini" id="wizard-atras">Atrás</button>
       <span class="pista" id="wizard-pista"></span>

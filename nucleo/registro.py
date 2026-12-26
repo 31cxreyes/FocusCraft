@@ -1,10 +1,9 @@
 """Registro de Minecraft: la cola de los logs, para leerlos desde el launcher.
 
-Tres fuentes, todas de solo lectura:
+Dos fuentes, todas de solo lectura:
 
     juego     datos/instancias/<id>/juego/logs/latest.log     lo que pasa en partida
     arranque  datos/instancias/<id>/juego/logs/arranque.log   stdout del proceso
-    servidor  datos/cache/servidor.log                        el dedicado
 
 Se lee solo el final del archivo (64 KB) y se devuelven las ultimas lineas, asi
 un log de 40 MB no cuesta nada. Nunca se escribe ni se bloquea el archivo: el
@@ -30,8 +29,6 @@ NOMBRES = {"juego": "latest.log", "arranque": "arranque.log"}
 
 def _ruta(raiz: Path, ident: str, fuente: str) -> Path:
     raiz = Path(raiz)
-    if fuente == "servidor":
-        return raiz / "cache" / "servidor.log"
     if fuente not in NOMBRES:
         raise FalloRegistro("esa fuente no existe")
     return raiz / "instancias" / ident / "juego" / "logs" / NOMBRES[fuente]
@@ -79,7 +76,6 @@ def leer(raiz: Path, ident: str, fuente: str = "juego",
         "cuenta": len(cola),
         "vacias": sum(1 for l in cola if not l.strip()),
         "meta": meta,
-        "servidor": fuente == "servidor",
         "ahora": int(time.time()),
     }
 

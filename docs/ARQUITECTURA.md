@@ -5,7 +5,7 @@
 ```
 +-----------------------------------------------------------+
 |  ui/  HTML + CSS + JS   (ventana Tauri / WebView2)        |
-|  barra, rail de instancias, hero, panel, modal             |
+|  barra, lateral, inicio, vistas, asistente                 |
 +---------------------------+-------------------------------+
                             | HTTP en 127.0.0.1
 +---------------------------v-------------------------------+
@@ -24,7 +24,8 @@
 |    servidores.py servers.dat                              |
 |    nbt.py        lector/escritor NBT                      |
 |    estado.py     procesos vivos y Server List Ping         |
-|    dedicado.py   servidor Forge propio + filtro de mods    |
+|    mods.py       mods de Modrinth por instancia            |
+|    modpacks.py   importar .mrpack y zip                    |
 +-----------------------------------------------------------+
 ```
 
@@ -34,8 +35,9 @@
 - Se puede cambiar el diseño sin tocar Python.
 - WebView2 viene con Windows 11; no hay dependencia que instalar.
 - `escritorio/` es la cáscara nativa en Tauri v2: abre la ventana, arranca
-  `servidor.py` o `panel.py` en un puerto libre de loopback y mata ese backend
+  `servidor.py` en un puerto libre de loopback y mata ese backend
   cuando la ventana se cierra. La UI se sigue sirviendo desde `ui/`.
+  El launcher publicado no incluye el panel personal del dueño.
 
 ## Flujo de arranque
 
@@ -118,8 +120,15 @@ existe el viejo `perfiles.json`, se migra una sola vez.
 ## Shaders
 
 `nucleo/shaders.py` baja **Complementary Shaders - Reimagined** de Modrinth
-(0.6 MB) y lo deja en `shaderpacks/` de la instancia. El interruptor no toca el
-juego: escribe `config/oculus.properties`.
+para la version de la instancia y lo deja en `shaderpacks/`. El interruptor
+escribe `config/iris.properties` y `config/oculus.properties`.
+
+Combinaciones:
+
+- Fabric o Quilt: Iris + Sodium
+- Forge 1.20.1: Oculus + Embeddium
+- NeoForge: Iris
+- Vanilla: no carga shaders
 
 - `shaderPack=<archivo>.zip` y `enableShaders=true` → activados.
 - `shaderPack=` vacío → apagados, el pack queda en disco.
@@ -184,7 +193,6 @@ escritura y sin bloquearlos aunque el juego esté escribiendo:
 | --- | --- |
 | `juego` | `instancias/<id>/juego/logs/latest.log` |
 | `arranque` | `instancias/<id>/juego/logs/arranque.log` (stdout del proceso) |
-| `servidor` | `cache/servidor.log` |
 
 `nucleo/registro.py` se salta a los últimos 64 KB, descarta la primera línea
 partida y devuelve como mucho 2000. La UI refresca cada 3 s mientras la pestaña
@@ -194,160 +202,16 @@ esté abierta y la casilla `auto` marcada; el filtro es local y colorea `WARN` y
 El proceso del cliente se lanza con `CREATE_NO_WINDOW`: antes Java abría una
 consola de Windows Terminal aparte porque es un ejecutable de consola.
 
-## Panel del servidor
+## Panel personal
 
-`panel.py` es un backend aparte, sin relación con el launcher grande. Levanta
-su propio HTTP en `127.0.0.1`, sirve `panel/` y lo usa la ventana Tauri del
-panel (`escritorio/panel-pc.bat`, 560×720). Al cerrar esa ventana se
-mata el backend del panel, no el mundo: el servidor de Java queda vivo.
+El launcher publicado no incluye ni arranca un panel de servidor, playit, VPN
+ni herramientas de un mundo concreto. El dueño puede seguir usando un panel
+aparte en su PC; esa pieza vive fuera de este programa.
 
-La interfaz tiene un solo botón principal que alterna: **Encender** cuando el
-servidor está apagado y **Apagar** cuando está prendido o arrancando. Debajo
-van dos botones secundarios: **Reiniciar servidor** (apaga guardando, levanta de
-nuevo el túnel de playit y vuelve a prender) y **Desactivar VPN**, acompañado de
-un selector con las opciones **Ambos**, **Proton** o **Cloudflare** (desactiva
-solo la VPN elegida, sin cerrar sus apps, y después hace el mismo reinicio para
-reconectar el servidor). Si hay jugadores
-conectados, los dos piden confirmación antes de seguir. Mientras hay un reinicio
-en curso los botones quedan deshabilitados y se muestra el error si algo falla.
+## Actualizaciones
 
-`nucleo/control.py` es el que manda:
-
-| fase | cómo se calcula |
-| --- | --- |
-| `apagado` | no responde el puerto y no hay proceso |
-| `arrancando` | hay proceso (propio o externo) pero el puerto no contesta |
-| `arriba` | el Server List Ping de `localhost:25565` responde |
-| `deteniendo` | se mandó `stop` y el proceso todavía no terminó |
-
-El arranque usa `dedicado.arrancar(..., entrada=True)`, que deja `stdin=PIPE`
-para escribir `stop\n` y que el mundo se guarde. Si el servidor lo prendió otro
-(consola, bat viejo, `vigilante.py`), se detecta por `Win32_Process` buscando
-todos los `java.exe` cuya `CommandLine` trae `servidor-create` o la combinación
-`user_jvm_args.txt` + `win_args.txt` + `nogui` + `datos\java` (el lanzador del
-vigilante usa rutas relativas y `cwd` en `servidor-create`, por eso la línea de
-comandos no nombra la carpeta). El panel maneja la lista completa de PIDs: puede
-apagarlos guardando (ver abajo) o forzar con `POST /api/detener {"forzar": true}`,
-que mata los procesos sin esperar el guardado.
-
-Antes de prender el servidor, `control.agente()` levanta `playitd.exe` si está
-apagado, con el secreto de `%LOCALAPPDATA%\playit_gg\playit.toml` y el log en
-`datos/playit/daemon.log`. Así el túnel vuelve solo y el panel muestra
-`Playit conectado/apagado` con un enlace para levantarlo a mano. Tanto el
-agente como el dedicado se lanzan con el entorno de `nucleo/entorno.py`
-(`sin_proxy()`), que quita `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`
-y cualquier `*_PROXY` heredado: si WARP u otro VPN en modo proxy dejó esas
-variables apuntando a `127.0.0.1:40000` y después se desconecta, los hijos no
-quedan esperando a un proxy muerto.
-
-### Estado deseado y vigilante
-
-El autoarranque del vigilante quedó bajo un estado deseado explícito en
-`datos/watchdog/deseado.txt`:
-
-- `control.iniciar()` escribe `on` antes de lanzar el servidor y asegura el
-  bucle del vigilante con `vigilante.py --ensure`.
-- `control.detener()` escribe `off` desde el primer momento. Cuando el proceso
-  del servidor termina de verdad, `_apagar_agente_al_terminar()` llama a
-  `_soltar_agente_si_apagado()`, que cierra `playitd.exe` solo si el deseado
-  sigue en `off` y no hay un reinicio en curso.
-- Si el archivo no existe o vale `off`, `vigilante.py` no levanta servidor ni
-  túnel. Al salir el bucle por esa condición borra `latido.txt` y libera el
-  puerto candado `47654`, de modo que la tarea programada `Vespera-Vigilante`
-  puede ejecutarse cada minuto sin prender nada al encender la PC.
-- `vigilante.py --ensure` decide si falta el bucle por el puerto candado, no por
-  la fecha de `latido.txt`: un latido reciente de un bucle ya muerto no impide
-  relanzarlo después de un apagado y encendido rápido.
-- Durante un reinicio, `_reiniciando_desde` impide que el `off` transitorio de
-  `detener()` cierre el túnel; al volver a prender, `iniciar(..., _interno=True)`
-  restaura `deseado.txt=on` y el agente se renueva una sola vez.
-
-`control.reiniciar()` escribe antes el marcador
-`datos/watchdog/pausa-panel.txt` con un token propio para que el vigilante no
-toque servidor ni túnel (lo ignora mientras el archivo tenga menos de 300 s) y
-corre `_reiniciar_en_hilo()` en un hilo: apaga guardando (por `stop` o por
-parada externa), espera que muera el proceso y que el puerto deje de responder,
-cierra a la fuerza cualquier `java.exe` del dedicado que haya quedado vivo,
-relanza `playitd.exe` (`control.agente(datos, reiniciar=True)` mata todos los
-agentes viejos, verifica que no quede ninguno y abre uno nuevo con entorno sin
-proxies y flags `DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`) y vuelve a prender
-el dedicado sin levantar el túnel dos veces. Al terminar borra el marcador solo
-si el token sigue siendo el suyo. Si algo falla, guarda el motivo en
-`error_reinicio` y lo muestra el panel.
-
-### Desactivar VPN y reiniciar
-
-`nucleo/vpn.py` (`apagar(cual)`) solo desconecta la conexión elegida: `proton`,
-`cloudflare` o `ambos` (por defecto `ambos`), sin cerrar aplicaciones de VPN ni
-detener sus servicios. WARP se consulta y desconecta con `warp-cli status` /
-`warp-cli disconnect` cuando la opción incluye Cloudflare (si el CLI no está o
-el demonio no responde, no hay nada que desconectar). Proton VPN se desconecta
-por UI Automation sobre la ventana de `ProtonVPN.Client.exe` cuando la opción
-incluye Proton. El guion de PowerShell `-STA` busca primero
-`ConnectionCardDisconnectButton` (conectado) y después
-`ConnectionCardConnectButton` (desconectado); para la ventana usa `EnumWindows`
-sobre los PIDs de `ProtonVPN.Client`, la restaura con `ShowWindow` si estaba
-oculta o minimizada y solo la vuelve a ocultar si fue él quien la abrió. Al
-pulsar intenta `InvokePattern` y, si el control no lo expone, `TogglePattern`.
-La confirmación se hace esperando hasta 25 s a que desaparezca el botón de
-desconexión o a que `ProtectionTitle` deje de indicar protección; no usa
-`LegacyIAccessiblePattern`. Nunca mata el proceso ni toca `ProtonVPN Service`.
-La llamada externa tiene un límite de 75 s. Devuelve
-`{"ok", "cual", "hechos", "fallos"}` con lo que hizo y lo que quedó pendiente.
-`POST /api/vpn-reiniciar` acepta `{"cual": "proton"|"cloudflare"|"ambos"}` y
-llama a `control.vpn_y_reiniciar()`, que ejecuta `vpn.apagar(cual)` y después
-`control.reiniciar()` para reconectar servidor y túnel; el panel muestra el
-detalle de la desconexión en el aviso.
-
-### Apagar un servidor prendido fuera del panel
-
-Un servidor lanzado por `servidor-oculto.py` o el `.bat` viejo puede no tener
-tubo de entrada del panel. Para apagarlo guardando, `control._parar_externo()`
-prueba primero `herramientas/parar-suave.py`, que le manda Ctrl+C a la consola
-del proceso y espera el guardado; si el proceso no tiene una consola atacable,
-usa `herramientas/parada/`:
-
-```
-datos\java\jdk-17\bin\java.exe --add-modules jdk.attach ^
-  -cp herramientas\parada Cargador <pid> herramientas\parada\agente.jar
-```
-
-`Cargador` se pega a la JVM por el Attach API y le entrega `Agente`, que llama a
-`System.exit(0)`. Eso dispara el shutdown hook del dedicado, que guarda jugadores,
-mundos y las cuatro dimensiones. El log lo confirma con `Stopping server` y
-`All dimensions are saved`. Necesita el JDK de `datos/java/jdk-17` porque el JRE
-del juego no trae `jdk.attach`; el `runtime` sí.
-
-### Servidor portable para otra PC
-
-`herramientas/portable/` arma una carpeta autocontenida que se lleva el mundo a
-cualquier Windows sin instalar nada:
-
-```
-python herramientas\portable\armar.py --jdk "C:\ruta\al\jdk-17"
-```
-
-Junta `Servidor` (mundo, 72 mods, configs), `java` (Temurin 17), `playit` con el
-`playitd.exe` y el `playit.toml` del usuario, `parada` (agente y cargador), un
-`java-parada` recortado con `jlink --add-modules java.base,jdk.attach` y los dos
-.bat con su `LEEME.txt`. El `.bat` de arranque prende el túnel, comprueba que no
-haya otro servidor de esa carpeta vivo y llama al Forge con `nogui`. El de
-apagado busca el `java.exe` cuya línea de comandos contiene la carpeta, le
-entrega el agente y espera a que el proceso muera antes de cerrar el túnel.
-
-El túnel es el mismo secreto, así que **solo puede haber un playitd encendido a
-la vez**. Al volver, se copia `Servidor\world` de la PC prestada antes de
-prender el dedicado local, o el mundo se abre en dos lados y se pisan los
-chunks.
-
-| Método | Ruta | Qué hace |
-|---|---|---|
-| GET | `/api/estado` | fase, jugadores, ping, uptime, playit, reinicio y cola del log |
-| POST | `/api/iniciar` | levanta playit y el dedicado; no espera el `Done` |
-| POST | `/api/detener` | `stop` por stdin o guardado externo; con `forzar` mata un proceso externo |
-| POST | `/api/reiniciar` | reinicia en segundo plano: apaga guardando, renueva túnel y prende |
-| POST | `/api/vpn-reiniciar` | desactiva la VPN elegida (`cual`: `proton`, `cloudflare` o `ambos`) y después reinicia servidor y túnel |
-| POST | `/api/agente` | levanta solo el agente de playit |
+No hay un canal de releases publicado. `/api/inicio` informa que no hay
+actualizacion disponible en vez de inventar un servidor de versiones.
 
 ## Decisiones
 
@@ -399,6 +263,14 @@ chunks.
 | POST | `/api/servidores/agregar` | escribe `servers.dat` |
 | POST | `/api/servidores/borrar` | quita el servidor |
 | POST | `/api/abrir` | abre carpeta de juego, mundos o mods |
+| GET | `/api/mods?instancia=` | mods instalados |
+| GET | `/api/mods/buscar?instancia=&q=` | búsqueda Modrinth |
+| POST | `/api/mods/instalar` | instala un mod y dependencias |
+| POST | `/api/mods/activar` | prende o apaga un jar |
+| POST | `/api/mods/quitar` | borra un jar |
+| POST | `/api/modpacks/importar` | crea instancia desde .mrpack o zip |
+| POST | `/api/instancias/duplicar` | copia una instancia |
+| POST | `/api/instancias/exportar` | zip de la instancia |
 
 Todo se sirve solo en `127.0.0.1`. Las rutas que abren carpetas se validan
 contra `datos/` para que la interfaz no pueda pedir cualquier ruta del disco.

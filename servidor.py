@@ -33,9 +33,9 @@ if getattr(sys, "frozen", False):
         RAIZ = Path(_meipass)
 sys.path.insert(0, str(RAIZ))
 
-from nucleo import (cargadores, catalogo, estado, fondo, gpu, java, mundos, musica,
-                    registro, remoto, salud, servidores, shaders, spotify)
-from nucleo import paquete as paquetes
+from nucleo import (cargadores, catalogo, desarrollo, estado, exportar, fondo, gpu,
+                    java, mods, modpacks, mundos, musica, registro, remoto,
+                    servidores, shaders, spotify)
 from nucleo.cuenta import Cuenta
 from nucleo.estado import Procesos, latido, modalidad
 from nucleo.instancias import Instancias
@@ -53,14 +53,16 @@ cuenta = Cuenta(DATOS)
 fases: dict[str, dict] = {}
 cerrojo = threading.Lock()
 TOKEN: str | None = None
+DEV = False
+VERSION = "0.1.0"
 
 
 # --------------------------------------------------------------------------
 # utilidades
 # --------------------------------------------------------------------------
-def _fase(ident: str, texto: str, detalle: str = "") -> None:
+def _fase(ident: str, texto: str, detalle: str = "", **extra) -> None:
     with cerrojo:
-        fases[ident] = {"fase": texto, "detalle": detalle}
+        fases[ident] = {"fase": texto, "detalle": detalle, **extra}
 
 
 def _fase_actual(ident: str) -> dict | None:
@@ -195,21 +197,27 @@ def _arrancar(ident: str) -> None:
             _fase(ident, "error", f"falta instalar la version {version_pedida} ({fallo})")
             return
 
-        if not (version.carpeta / f"{version_pedida}.jar").exists():
-            _fase(ident, "descargando", "primera vez")
+        falta_jar = not (version.carpeta / f"{version_pedida}.jar").exists()
+        _fase(ident, "descargando", "primera vez" if falta_jar else "comprobando archivos")
 
-            def aviso(etapa: str, cuantos: int) -> None:
-                if etapa in ("librerias", "assets"):
-                    _fase(ident, "descargando", f"{etapa} {cuantos}")
-                elif etapa == "listo":
-                    _fase(ident, "descargando", "verificando")
+        def aviso(etapa: str, cuantos: int) -> None:
+            if etapa in ("librerias", "assets"):
+                _fase(ident, "descargando", f"{etapa} {cuantos}")
+            elif etapa == "nativos":
+                _fase(ident, "descargando", "nativos")
+            elif etapa == "listo":
+                _fase(ident, "descargando", "verificando")
 
-            version.instalar(aviso)
+        # instalar es idempotente: si el jar ya estaba, igual baja lo que falte
+        # y extrae los nativos de LWJGL que piden 1.12.2 y anteriores.
+        version.instalar(aviso)
 
         _fase(ident, "arrancando", "")
 
         try:
-            shaders.sincronizar(instancias.juego(ident), bool(instancia.get("shaders")))
+            shaders.sincronizar(
+                instancias.juego(ident), bool(instancia.get("shaders")),
+                mc=_mc_de(instancia))
         except shaders.FalloShaders as fallo:
             # el juego arranca igual; solo queda sin shaders
             _fase(ident, "shaders", str(fallo))
@@ -241,12 +249,14 @@ def _arrancar(ident: str) -> None:
         except OSError:
             pass
 
+        extra_jvm = [t for t in str(instancia.get("jvm_args") or "").split() if t]
         proceso = version.lanzar(
             instancias.ajustes.get("jugador", "Jugador"),
             juego,
             int(instancia["ram"]),
             int(instancia.get("ancho", 1280)),
             int(instancia.get("alto", 720)),
+            extra_jvm=extra_jvm or None,
             mundo=valor if tipo == "mundo" else None,
             servidor=valor if tipo == "servidor" else None,
             sesion=sesion,
@@ -269,15 +279,21 @@ def _al_cerrar_juego(proceso: subprocess.Popen, juego: Path, ident: str) -> None
     agregado servidores mientras tanto; aqui se repara en cuanto se cierra.
     Tambien limpia la fase para que la interfaz no siga diciendo "jugando".
     """
+    codigo = None
     try:
-        proceso.wait()
+        codigo = proceso.wait()
     except OSError:
         pass
     finally:
         procesos.liberar(ident)
         actual = _fase_actual(ident)
         if actual and actual.get("fase") in ("jugando", "arrancando"):
-            _fase(ident, "inactivo", "juego cerrado")
+            if codigo not in (0, None):
+                _fase(ident, "error",
+                      f"el juego se cerro con codigo {codigo}",
+                      codigo=int(codigo), log=True)
+            else:
+                _fase(ident, "inactivo", "juego cerrado")
     try:
         servidores.cerrar_sesion(juego)
     except OSError:
@@ -456,6 +472,12 @@ class Manejador(BaseHTTPRequestHandler):
                     "fondo": fondo.estado(DATOS, instancias.ajustes),
                     "configurado": bool(instancias.ajustes.get("configurado")),
                     "modo": instancias.ajustes.get("modo", "guiado"),
+                    "dev": DEV,
+                    "version_launcher": VERSION,
+                    "actualizacion": {
+                        "disponible": False,
+                        "motivo": "no hay canal de actualizaciones publicado",
+                    },
                 })
                 return
 
@@ -489,20 +511,35 @@ class Manejador(BaseHTTPRequestHandler):
                 self._json({"fases": copia, "proceso": procesos.estado(ident) if ident else {}})
                 return
 
-            if ruta == "/api/paquete":
+            if ruta == "/api/mods":
                 ident = (consulta.get("instancia") or [""])[0]
                 instancia = instancias.obtener(ident)
                 juego = instancias.juego(ident)
-                esperado = paquetes.forge.ident(paquetes.MC, paquetes.FORGE)
                 self._json({
                     "ok": True,
-                    "paquete": paquetes.resumen(juego),
-                    "esperado": {"mc": paquetes.MC, "forge": esperado,
-                                 "java": paquetes.JAVA},
-                    "compatible": instancia["version"] == esperado,
-                    "instalado": paquetes.instalado(juego),
-                    "fase": _fase_actual(f"paquete-{ident}"),
+                    "mods": mods.listar(juego),
+                    "mc": _mc_de(instancia),
+                    "cargador": instancia.get("cargador") or "vanilla",
+                    "fase": _fase_actual(f"mods-{ident}"),
                 })
+                return
+
+            if ruta == "/api/mods/buscar":
+                ident = (consulta.get("instancia") or [""])[0]
+                instancia = instancias.obtener(ident)
+                q = (consulta.get("q") or [""])[0]
+                cargador = str(instancia.get("cargador") or "vanilla")
+                resultados = mods.buscar(q, _mc_de(instancia), cargador)
+                self._json({"ok": True, "resultados": resultados})
+                return
+
+            if ruta == "/api/shaders/requisito":
+                ident = (consulta.get("instancia") or [""])[0]
+                instancia = instancias.obtener(ident)
+                juego = instancias.juego(ident)
+                info = shaders.requisito(instancia.get("cargador") or "vanilla", _mc_de(instancia))
+                self._json({"ok": True, **info, "motor": shaders.cargador_shaders(juego),
+                            **shaders.leer(juego)})
                 return
 
             if ruta == "/api/gpu":
@@ -538,17 +575,15 @@ class Manejador(BaseHTTPRequestHandler):
                 self._json({"ok": True, **datos, "resumen": registro.resumen(datos)})
                 return
 
-            if ruta == "/api/salud":
-                datos = salud.panorama(DATOS, ajustes=instancias.ajustes)
-                self._json({"ok": True, **datos, "resumen": salud.resumen(datos)})
-                return
-
             if ruta == "/api/shaders":
                 ident = (consulta.get("instancia") or [""])[0]
-                instancias.obtener(ident)
+                instancia = instancias.obtener(ident)
                 juego = instancias.juego(ident)
+                req = shaders.requisito(instancia.get("cargador") or "vanilla",
+                                        _mc_de(instancia))
                 self._json({"ok": True, **shaders.leer(juego),
-                            "resumen": shaders.resumen(juego)})
+                            "resumen": shaders.resumen(juego),
+                            "requisito": req})
                 return
 
             if ruta == "/api/mundos":
@@ -649,13 +684,60 @@ class Manejador(BaseHTTPRequestHandler):
                 self._json({"error": "fuera de rango"}, 403)
         except KeyError as fallo:
             self._json({"ok": False, "motivo": f"no existe: {fallo}"}, 404)
-        except (ValueError, FileNotFoundError, PermissionError) as fallo:
+        except (ValueError, FileNotFoundError, PermissionError, mods.FalloMods) as fallo:
             self._json({"ok": False, "motivo": str(fallo)}, 400)
         except Exception as fallo:  # noqa: BLE001
             traceback.print_exc()
             self._json({"error": f"{type(fallo).__name__}: {fallo}"}, 500)
 
     # ------------------------------------------------------------------ POST
+    def _subir_modpack(self, consulta: dict) -> None:
+        """Recibe un .mrpack o .zip y crea una instancia nueva."""
+        try:
+            largo = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError) as fallo:
+            raise ValueError("Content-Length invalido") from fallo
+        if largo <= 0:
+            self._json({"ok": False, "motivo": "archivo vacio"}, 400)
+            return
+        if largo > modpacks.LIMITE_ZIP:
+            self._json({"ok": False, "motivo": "el pack pasa de 1 GB"}, 413)
+            return
+
+        nombre = str((consulta.get("nombre") or [""])[0])
+        mc = str((consulta.get("mc") or [""])[0])
+        cargador = str((consulta.get("cargador") or ["fabric"])[0])
+        carpeta = DATOS / "cache"
+        carpeta.mkdir(parents=True, exist_ok=True)
+        temporal = carpeta / f"pack-{time.time_ns()}.zip"
+        try:
+            with open(temporal, "wb") as salida:
+                restante = largo
+                while restante > 0:
+                    trozo = self.rfile.read(min(1 << 20, restante))
+                    if not trozo:
+                        break
+                    salida.write(trozo)
+                    restante -= len(trozo)
+            if restante:
+                raise ValueError("la subida quedo incompleta")
+            clave = "modpack"
+            _fase(clave, "instalando", "leyendo pack")
+            resultado = modpacks.importar(
+                DATOS, temporal, instancias, nombre=nombre, mc_zip=mc,
+                cargador_zip=cargador,
+                decir=lambda etapa, detalle="": _fase(
+                    clave, "instalando", f"{etapa} {detalle}".strip()))
+            nueva = resultado["instancia"]
+            if str(nueva.get("cargador") or "vanilla") not in ("", "vanilla"):
+                _instalar_cargador_en_fondo(
+                    nueva["id"], nueva.get("mc") or mc,
+                    nueva["cargador"], nueva.get("cargador_version") or "")
+            _fase(clave, "listo", nueva["id"])
+            self._json({"ok": True, "instancia": _con_java(nueva), "pack": resultado["pack"]})
+        finally:
+            temporal.unlink(missing_ok=True)
+
     def _subir_mundo(self, consulta: dict) -> None:
         """Recibe el .zip tal cual desde el navegador y lo importa."""
         try:
@@ -758,6 +840,18 @@ class Manejador(BaseHTTPRequestHandler):
                 self._json({"ok": False, "motivo": f"{type(fallo).__name__}: {fallo}"}, 500)
             return
 
+        if url.path == "/api/modpacks/importar":
+            try:
+                self._subir_modpack(consulta)
+            except modpacks.FalloModpack as fallo:
+                self._json({"ok": False, "motivo": str(fallo)}, 400)
+            except (ValueError, FileNotFoundError, PermissionError) as fallo:
+                self._json({"ok": False, "motivo": str(fallo)}, 400)
+            except Exception as fallo:  # noqa: BLE001
+                traceback.print_exc()
+                self._json({"ok": False, "motivo": f"{type(fallo).__name__}: {fallo}"}, 500)
+            return
+
         if url.path == "/api/mundos/subir":
             try:
                 self._subir_mundo(consulta)
@@ -781,7 +875,8 @@ class Manejador(BaseHTTPRequestHandler):
             self._json(respuesta or {"ok": True})
         except KeyError as fallo:
             self._json({"ok": False, "motivo": f"no existe: {fallo}"}, 404)
-        except (ValueError, FileNotFoundError, PermissionError) as fallo:
+        except (ValueError, FileNotFoundError, PermissionError, mods.FalloMods,
+                exportar.FalloExportar) as fallo:
             self._json({"ok": False, "motivo": str(fallo)}, 400)
         except Exception as fallo:  # noqa: BLE001
             traceback.print_exc()
@@ -858,6 +953,18 @@ class Manejador(BaseHTTPRequestHandler):
             instancias.borrar(str(cuerpo.get("id", "")))
             return {"ok": True}
 
+        if ruta == "/api/instancias/duplicar":
+            ident = str(cuerpo.get("id", ""))
+            nueva = instancias.duplicar(ident, str(cuerpo.get("nombre", "") or ""))
+            return {"ok": True, "instancia": _con_java(nueva)}
+
+        if ruta == "/api/instancias/exportar":
+            ident = str(cuerpo.get("id", ""))
+            instancia = instancias.obtener(ident)
+            destino = DATOS / "exportados" / f"{ident}.zip"
+            resultado = exportar.instancia(instancias.juego(ident), destino, instancia)
+            return {"ok": True, **resultado}
+
         if ruta == "/api/ajustes":
             return {"ok": True, "ajustes": instancias.cambiar_ajustes(cuerpo)}
 
@@ -868,30 +975,44 @@ class Manejador(BaseHTTPRequestHandler):
             cuenta.salir()
             return {"ok": True, **cuenta.resumen()}
 
-        if ruta == "/api/paquete/instalar":
+        if ruta == "/api/mods/instalar":
             ident = str(cuerpo.get("instancia", ""))
             instancia = instancias.obtener(ident)
-            esperado = paquetes.forge.ident(paquetes.MC, paquetes.FORGE)
-            if instancia["version"] != esperado:
-                return {"ok": False,
-                        "motivo": f"esta instancia no usa {esperado}"}
-            clave = f"paquete-{ident}"
-            if not _reservar_fase(clave, ("instalando",), "instalando", "iniciando"):
-                return {"ok": False, "motivo": "el paquete ya se está instalando"}
+            slug = str(cuerpo.get("slug") or cuerpo.get("id") or "").strip()
+            if not slug:
+                raise ValueError("falta el mod")
+            clave = f"mods-{ident}"
+            if not _reservar_fase(clave, ("instalando",), "instalando", slug):
+                return {"ok": False, "motivo": "ya hay una instalacion de mods en curso"}
 
             def trabajo() -> None:
                 try:
-                    paquetes.instalar(
-                        DATOS, instancias.juego(ident),
+                    resultado = mods.instalar(
+                        instancias.juego(ident), slug, _mc_de(instancia),
+                        str(instancia.get("cargador") or "vanilla"),
                         decir=lambda etapa, detalle="": _fase(
                             clave, "instalando", f"{etapa} {detalle}".strip()))
-                    _fase(clave, "listo", "paquete completo")
+                    nombres = ", ".join(m["titulo"] for m in resultado.get("instalados") or [])
+                    _fase(clave, "listo", nombres or slug)
                 except Exception as fallo:  # noqa: BLE001
                     traceback.print_exc()
                     _fase(clave, "error", f"{type(fallo).__name__}: {fallo}")
 
             threading.Thread(target=trabajo, daemon=True).start()
             return {"ok": True, "instancia": ident}
+
+        if ruta == "/api/mods/activar":
+            ident = str(cuerpo.get("instancia", ""))
+            instancias.obtener(ident)
+            return {"ok": True, **mods.activar(
+                instancias.juego(ident), str(cuerpo.get("archivo", "")),
+                bool(cuerpo.get("activo")))}
+
+        if ruta == "/api/mods/quitar":
+            ident = str(cuerpo.get("instancia", ""))
+            instancias.obtener(ident)
+            mods.quitar(instancias.juego(ident), str(cuerpo.get("archivo", "")))
+            return {"ok": True}
 
         if ruta == "/api/java/instalar":
             try:
@@ -938,17 +1059,26 @@ class Manejador(BaseHTTPRequestHandler):
 
         if ruta == "/api/shaders":
             ident = str(cuerpo.get("instancia", ""))
-            instancias.obtener(ident)
+            instancia = instancias.obtener(ident)
             juego = instancias.juego(ident)
             activo = bool(cuerpo.get("activo"))
+            req = shaders.requisito(instancia.get("cargador") or "vanilla", _mc_de(instancia))
+            if activo and not req.get("ok"):
+                return {"ok": False, "motivo": req.get("texto") or "shaders no disponibles"}
             if activo:
-                shaders.instalar(juego)
+                try:
+                    shaders.asegurar_motor(
+                        juego, str(instancia.get("cargador") or ""), _mc_de(instancia))
+                except Exception as fallo:  # noqa: BLE001
+                    return {"ok": False, "motivo": f"no se pudo instalar el motor de shaders: {fallo}"}
+                shaders.instalar(juego, mc=_mc_de(instancia))
                 estado_pack = shaders.activar(juego, True)
             else:
                 estado_pack = shaders.activar(juego, False)
             instancias.ajustar(ident, {"shaders": activo})
             return {"ok": True, **estado_pack,
-                    "resumen": shaders.resumen(juego)}
+                    "resumen": shaders.resumen(juego),
+                    "requisito": req}
 
         if ruta.startswith("/api/mundos/"):
             accion = ruta.rsplit("/", 1)[-1]
@@ -1087,7 +1217,7 @@ class Manejador(BaseHTTPRequestHandler):
 
 
 def main() -> int:
-    global TOKEN
+    global TOKEN, DEV
 
     ap = argparse.ArgumentParser(description="Servidor local de Vespera")
     ap.add_argument("--puerto", type=int, default=8765)
@@ -1097,10 +1227,13 @@ def main() -> int:
                     help="clave para la red local; si falta se usa o crea datos/token-telefono.txt")
     ap.add_argument("--puerto-archivo", default="",
                     help="archivo donde escribir el puerto real (para la ventana de escritorio)")
+    ap.add_argument("--dev", action="store_true",
+                    help="muestra herramientas de desarrollo (no visibles para jugadores)")
     args = ap.parse_args()
 
     UI.mkdir(exist_ok=True)
     DATOS.mkdir(exist_ok=True)
+    DEV = desarrollo.activo(DATOS)
     TOKEN = remoto.preparar_token(DATOS, args.host, args.token,
                                   os.environ.get("VESPERA_TOKEN", ""))
     try:

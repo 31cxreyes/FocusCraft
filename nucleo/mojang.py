@@ -255,7 +255,10 @@ class Version:
             if art and art.get("url"):
                 destino = self.raiz / "libraries" / art["path"]
                 pendientes.append((art["url"], destino, art.get("sha1")))
-            else:
+            elif not descargas.get("classifiers"):
+                # Fabric/Quilt/Forge: coordenada Maven sin bloque downloads.
+                # Si solo hay classifiers, el jar principal no existe (jinput-platform
+                # en 1.12.2): libraries.minecraft.net responde 404.
                 maven = _maven(lib)
                 if maven:
                     relativa, url = maven
@@ -299,9 +302,43 @@ class Version:
             list(pool.map(lambda t: traer(*t), faltan))
 
         # 5. nativos descomprimidos (protegido contra Zip Slip)
+        say("nativos", len(nativos))
+        self.extraer_nativos(nativos)
+
+        # 6. configuracion de registro (log4j)
+        registro = self.datos.get("logging", {}).get("client")
+        if registro:
+            archivo = registro.get("file", {})
+            if archivo.get("url"):
+                traer(archivo["url"],
+                      self.raiz / "assets" / "log_configs" / archivo["id"],
+                      archivo.get("sha1"))
+
+        say("listo", 0)
+
+    def extraer_nativos(self, nativos: list[tuple[str, Path]] | None = None) -> Path:
+        """Descomprime los jars nativos de Windows en versions/<id>/natives.
+
+        Se puede llamar aunque el jar del cliente ya exista: 1.12.2 y anteriores
+        buscan lwjgl64.dll en java.library.path.
+        """
+        if nativos is None:
+            nativos = []
+            for lib in self.datos.get("libraries", []):
+                if not permitido(lib.get("rules")):
+                    continue
+                nat = lib.get("natives", {}).get("windows")
+                if not nat:
+                    continue
+                clave = nat.replace("${arch}", "64")
+                cls = (lib.get("downloads") or {}).get("classifiers", {}).get(clave)
+                if cls:
+                    nativos.append((lib.get("name", ""), self.raiz / "libraries" / cls["path"]))
+
         carpeta_nat = (self.carpeta / "natives").resolve()
         carpeta_nat.mkdir(parents=True, exist_ok=True)
         for _nombre, jar in nativos:
+            jar = Path(jar)
             if not jar.exists():
                 continue
             with zipfile.ZipFile(jar) as z:
@@ -316,17 +353,7 @@ class Version:
                     destino.parent.mkdir(parents=True, exist_ok=True)
                     with z.open(info) as fuente, open(destino, "wb") as salida:
                         shutil.copyfileobj(fuente, salida)
-
-        # 6. configuracion de registro (log4j)
-        registro = self.datos.get("logging", {}).get("client")
-        if registro:
-            archivo = registro.get("file", {})
-            if archivo.get("url"):
-                traer(archivo["url"],
-                      self.raiz / "assets" / "log_configs" / archivo["id"],
-                      archivo.get("sha1"))
-
-        say("listo", 0)
+        return carpeta_nat
 
     # ---------------------------------------------------------------- arranque
     def ruta_java(self) -> Path:
@@ -344,11 +371,12 @@ class Version:
         for lib in self.datos.get("libraries", []):
             if not permitido(lib.get("rules")):
                 continue
-            art = (lib.get("downloads") or {}).get("artifact")
+            descargas = lib.get("downloads") or {}
+            art = descargas.get("artifact")
             ruta = None
             if art and art.get("path"):
                 ruta = self.raiz / "libraries" / art["path"]
-            else:
+            elif not descargas.get("classifiers"):
                 maven = _maven(lib)
                 if maven:
                     ruta = self.raiz / "libraries" / maven[0]
