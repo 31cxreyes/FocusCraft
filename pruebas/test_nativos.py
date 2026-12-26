@@ -80,6 +80,53 @@ class NativosYaDescargados(unittest.TestCase):
             carpeta = version.extraer_nativos()
             self.assertTrue((carpeta / "lwjgl64.dll").is_file())
 
+    def test_jinput_platform_no_pide_el_jar_principal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            raiz = Path(tmp)
+            version = _version_1122(raiz)
+            nativo = {
+                "path": "net/java/jinput/jinput-platform/2.0.5/jinput-platform-2.0.5-natives-windows.jar",
+                "url": "https://libraries.minecraft.net/net/java/jinput/jinput-platform/2.0.5/jinput-platform-2.0.5-natives-windows.jar",
+                "sha1": None,
+            }
+            datos = json.loads((version.carpeta / "1.12.2.json").read_text(encoding="utf-8"))
+            datos["libraries"].append({
+                "name": "net.java.jinput:jinput-platform:2.0.5",
+                "natives": {"windows": "natives-windows"},
+                "downloads": {"classifiers": {"natives-windows": nativo}},
+            })
+            datos["libraries"].append({
+                "name": "net.fabricmc:fabric-loader:0.16.0",
+                "url": "https://maven.fabricmc.net/",
+            })
+            (version.carpeta / "1.12.2.json").write_text(json.dumps(datos), encoding="utf-8")
+            version = Version(raiz, "1.12.2")
+            jar = raiz / "libraries" / nativo["path"]
+            jar.parent.mkdir(parents=True)
+            with zipfile.ZipFile(jar, "w") as z:
+                z.writestr("jinput-dx8_64.dll", b"jinput")
+
+            pedidos = []
+
+            def traer_falso(url, destino, sha1=None):
+                pedidos.append(str(url))
+                if str(url).endswith("/jinput-platform-2.0.5.jar"):
+                    raise AssertionError("no hay que bajar el jar principal de jinput-platform")
+                destino = Path(destino)
+                destino.parent.mkdir(parents=True, exist_ok=True)
+                if destino.name == "1.12.json":
+                    destino.write_text('{"objects":{}}', encoding="utf-8")
+                elif not destino.exists():
+                    destino.write_bytes(b"x")
+
+            with mock.patch("nucleo.mojang.traer", side_effect=traer_falso):
+                version.instalar()
+
+            self.assertTrue(any(u.endswith("fabric-loader-0.16.0.jar") for u in pedidos))
+            self.assertFalse(any(u.endswith("/jinput-platform-2.0.5.jar") for u in pedidos))
+            self.assertTrue((version.carpeta / "natives" / "lwjgl64.dll").is_file())
+            self.assertTrue((version.carpeta / "natives" / "jinput-dx8_64.dll").is_file())
+
     def test_arranque_siempre_llama_instalar(self):
         fuente = Path(__file__).resolve().parent.parent / "servidor.py"
         texto = fuente.read_text(encoding="utf-8")

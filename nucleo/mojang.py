@@ -255,7 +255,10 @@ class Version:
             if art and art.get("url"):
                 destino = self.raiz / "libraries" / art["path"]
                 pendientes.append((art["url"], destino, art.get("sha1")))
-            else:
+            elif not descargas.get("classifiers"):
+                # Fabric/Quilt/Forge: coordenada Maven sin bloque downloads.
+                # Si solo hay classifiers, el jar principal no existe (jinput-platform
+                # en 1.12.2): libraries.minecraft.net responde 404.
                 maven = _maven(lib)
                 if maven:
                     relativa, url = maven
@@ -368,11 +371,12 @@ class Version:
         for lib in self.datos.get("libraries", []):
             if not permitido(lib.get("rules")):
                 continue
-            art = (lib.get("downloads") or {}).get("artifact")
+            descargas = lib.get("downloads") or {}
+            art = descargas.get("artifact")
             ruta = None
             if art and art.get("path"):
                 ruta = self.raiz / "libraries" / art["path"]
-            else:
+            elif not descargas.get("classifiers"):
                 maven = _maven(lib)
                 if maven:
                     ruta = self.raiz / "libraries" / maven[0]
