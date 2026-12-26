@@ -11,9 +11,10 @@ quiera y juegue sin pelearse con carpetas.
 
 ## Descargar
 
-- **Instalador para Windows x64**: se arma en una PC Windows con
-  `herramientas\construir-instalador.bat` (ver [docs/PUBLICAR.md](docs/PUBLICAR.md)).
-  El jugador ejecuta el setup, abre **Vespera** y no instala Python.
+- **Instalador para Windows x64**: [Vespera 0.1.0](https://github.com/31cxreyes/Vespera/releases/latest)
+  (`Vespera_0.1.0_x64-setup.exe`). Se ejecuta, abre **Vespera** y no pide Python.
+  Para armarlo vos mismo: `herramientas\construir-instalador.bat`
+  (ver [docs/PUBLICAR.md](docs/PUBLICAR.md)).
 - Código fuente: [github.com/31cxreyes/Vespera](https://github.com/31cxreyes/Vespera).
 
 ---

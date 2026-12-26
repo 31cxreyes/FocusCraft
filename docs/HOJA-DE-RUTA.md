@@ -89,7 +89,8 @@
 - [x] Instalador NSIS y backend PyInstaller con `herramientas/construir-instalador.bat`.
 - [x] Datos del jugador en `%APPDATA%\Vespera` con migración desde `datos/` sin borrar el original.
 - [x] Repositorio `31cxreyes/Vespera` en GitHub con `main` y ramas de trabajo.
-- [ ] Probar el workflow `empaquetar` de GitHub Actions y publicar el primer release.
+- [x] Workflow `verificar` en verde en `main` y primer release publicado: [v0.1.0](https://github.com/31cxreyes/Vespera/releases/tag/v0.1.0).
+- [ ] Probar el workflow `empaquetar` de GitHub Actions (el instalador se armó y probó en Windows local).
 - [ ] Decidir el modo offline por defecto de la build pública.
 - [ ] Capturas y README final sin contenido de terceros.
 
