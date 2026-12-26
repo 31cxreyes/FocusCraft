@@ -36,3 +36,29 @@ jobs:
       - name: El repositorio no lleva archivos del juego
         shell: pwsh
         run: python herramientas/revisar-publicacion.py
+
+  visual:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Sintaxis del JavaScript
+        shell: pwsh
+        run: |
+          node --check ui/app.js
+          node --check pruebas/capturas_ui.mjs
+
+      - name: Regresion visual en Edge headless
+        shell: pwsh
+        env:
+          VESPERA_VISUAL: "1"
+        run: python -m unittest pruebas.test_visual -v

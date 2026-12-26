@@ -57,6 +57,8 @@
 - [x] Modo Básico/Experto con botón Guardar propio.
 - [x] Filtro del registro por nivel y fuente, en tiempo real.
 - [x] Atajos: Enter juega, Esc cierra menú o asistente.
+- [x] Sistema de diseño: tokens de color, tipografía, espaciado, radios, sombras, movimiento y capas; estados de foco/hover/activo/deshabilitado en todos los controles; placeholder y selección tematizados; iconos SVG de navegación consistentes.
+- [x] Cobertura de clases CSS contra HTML/JS como test, y regresión visual automática (capturas headless en 3 tamaños sobre 20 estados, job `visual` en CI).
 
 ### Mods y shaders
 - [x] Buscar mods en Modrinth filtrados por versión y cargador.
