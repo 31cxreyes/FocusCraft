@@ -197,16 +197,20 @@ def _arrancar(ident: str) -> None:
             _fase(ident, "error", f"falta instalar la version {version_pedida} ({fallo})")
             return
 
-        if not (version.carpeta / f"{version_pedida}.jar").exists():
-            _fase(ident, "descargando", "primera vez")
+        falta_jar = not (version.carpeta / f"{version_pedida}.jar").exists()
+        _fase(ident, "descargando", "primera vez" if falta_jar else "comprobando archivos")
 
-            def aviso(etapa: str, cuantos: int) -> None:
-                if etapa in ("librerias", "assets"):
-                    _fase(ident, "descargando", f"{etapa} {cuantos}")
-                elif etapa == "listo":
-                    _fase(ident, "descargando", "verificando")
+        def aviso(etapa: str, cuantos: int) -> None:
+            if etapa in ("librerias", "assets"):
+                _fase(ident, "descargando", f"{etapa} {cuantos}")
+            elif etapa == "nativos":
+                _fase(ident, "descargando", "nativos")
+            elif etapa == "listo":
+                _fase(ident, "descargando", "verificando")
 
-            version.instalar(aviso)
+        # instalar es idempotente: si el jar ya estaba, igual baja lo que falte
+        # y extrae los nativos de LWJGL que piden 1.12.2 y anteriores.
+        version.instalar(aviso)
 
         _fase(ident, "arrancando", "")
 

@@ -24,6 +24,7 @@
 }
 
 * { box-sizing: border-box; }
+html { color-scheme: dark; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body {
   background: var(--fondo);
@@ -33,6 +34,15 @@ body {
   user-select: none;
 }
 button, input, select { font-family: inherit; color: inherit; }
+select, select option, select optgroup {
+  color-scheme: dark;
+  background-color: #1c1726;
+  color: #f3eee6;
+}
+select option:checked, select option:hover, select option:focus {
+  background-color: #3a2c22;
+  color: #f0c089;
+}
 button { cursor: pointer; }
 .oculto { display: none !important; }
 
@@ -177,7 +187,7 @@ body.cristal .wizard-caja {
 .mini:hover, .fantasma:hover, .tarjeta-acciones button:hover { border-color: var(--acento); }
 .peligro { color: var(--peligro); }
 .buscador, .campo input, .campo select, .fila input, .fila select, .form-inline input, #mods-q, #log-filtro, #musica-q, #spotify-q {
-  width: 100%; border: 1px solid var(--linea); background: rgba(0,0,0,0.22);
+  width: 100%; border: 1px solid var(--linea); background: #1c1726; color: #f3eee6;
   border-radius: 10px; padding: 9px 11px; outline: none;
 }
 .campo { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
