@@ -180,7 +180,7 @@ class ModulosDeInterfaz(unittest.TestCase):
         esperados = [f"js/{p.name}" for p in sorted(MODULOS.glob("*.js"))]
         self.assertEqual(srcs, esperados)
         self.assertGreaterEqual(len(srcs), 8)
-        self.assertEqual(srcs[-1], "js/12-arranque.js")
+        self.assertEqual(srcs[-1], "js/13-arranque.js")
         for src in srcs:
             self.assertTrue((RAIZ / "ui" / src).is_file(), src)
         self.assertEqual(len(re.findall(r"<script", HTML)), len(srcs), "hay scripts inline")
@@ -211,7 +211,7 @@ class ModulosDeInterfaz(unittest.TestCase):
     def test_arranque_unico_al_final(self):
         apariciones = re.findall(r"^iniciar\(\);\s*$", JS, flags=re.M)
         self.assertEqual(len(apariciones), 1)
-        arranque = (MODULOS / "12-arranque.js").read_text(encoding="utf-8")
+        arranque = (MODULOS / "13-arranque.js").read_text(encoding="utf-8")
         self.assertTrue(arranque.rstrip().endswith("iniciar();"))
         inicio = (MODULOS / "01-nucleo.js").read_text(encoding="utf-8")
         self.assertIn("const S = {", inicio)
@@ -237,6 +237,39 @@ class Iconografia(unittest.TestCase):
         self.assertIsNotNone(marca)
         self.assertIn('viewBox="0 0 32 32"', marca.group(0))
         self.assertIn('aria-hidden="true"', marca.group(0))
+
+
+class SitioPublico(unittest.TestCase):
+    def test_web_tiene_archivos_y_sin_pasos_de_build(self):
+        web = RAIZ / "web"
+        for nombre in ("index.html", "estilo.css", "app.js", "ventana.png", "favicon.png", "logo.svg"):
+            self.assertTrue((web / nombre).is_file(), nombre)
+        html = (web / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<script src="app.js"></script>', html)
+        self.assertIn('<link rel="stylesheet" href="estilo.css">', html)
+        self.assertRegex(html, r"NOT AN OFFICIAL MINECRAFT PRODUCT")
+        self.assertEqual(len(re.findall(r"<script", html)), 1, "hay scripts inline en la web")
+        self.assertNotRegex(html, r"<script[^>]+src=\"https?://", "la web no debe cargar JS de terceros")
+
+    def test_web_ids_usados_por_app_js_existen_en_html(self):
+        html = (RAIZ / "web" / "index.html").read_text(encoding="utf-8")
+        app = (RAIZ / "web" / "app.js").read_text(encoding="utf-8")
+        ids = set(re.findall(r'getElementById\("([^"]+)"\)', app))
+        self.assertGreaterEqual(len(ids), 3)
+        for ident in sorted(ids):
+            self.assertIn(f'id="{ident}"', html, ident)
+        for atributo in ("data-version", "data-archivo", "data-peso", "data-descargar"):
+            self.assertIn(atributo, html)
+            self.assertIn(atributo, app)
+        self.assertIn("31cxreyes/Vespera", app)
+        self.assertIn("api.github.com", app)
+
+    def test_web_y_launcher_no_comparten_hoja_de_estilo(self):
+        web_css = (RAIZ / "web" / "estilo.css").read_text(encoding="utf-8")
+        self.assertIn("--fondo: #120e18", web_css)
+        self.assertIn("--acento: #e8a15a", web_css)
+        self.assertIn("@media (max-width: 680px)", web_css)
+        self.assertNotIn("indigo", web_css.lower())
 
 
 if __name__ == "__main__":

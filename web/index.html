@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vespera — launcher de Minecraft: Java Edition</title>
+<meta name="description" content="Vespera es un launcher de escritorio para Minecraft: Java Edition: cualquier versión, instancias separadas, mods, shaders, mundos y música. Descarga el instalador para Windows x64.">
+<meta name="theme-color" content="#120e18">
+<meta property="og:title" content="Vespera — launcher de Minecraft: Java Edition">
+<meta property="og:description" content="Cualquier versión, cada instancia en su rincón. Instalador para Windows x64.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="saltar" href="#descargar">Saltar a la descarga</a>
+
+<header class="tope">
+  <a class="marca" href="#inicio" aria-label="Vespera, volver arriba">
+    <svg class="marca-logo" viewBox="0 0 32 32" aria-hidden="true">
+      <rect x="1" y="1" width="30" height="30" rx="8" fill="#1a1424"/>
+      <path d="M7.6 11.4h3.5L16 21.2l4.9-9.8h3.5L17.3 25h-2.6L7.6 11.4Z" fill="#f4efe8"/>
+      <path d="M16 3.5c.42 2.35 1.45 3.4 3.8 3.85-2.35.45-3.38 1.5-3.8 3.85-.42-2.35-1.45-3.4-3.8-3.85 2.35-.45 3.38-1.5 3.8-3.85Z" fill="#e8a15a"/>
+    </svg>
+    <span>Vespera</span>
+  </a>
+  <nav class="navegacion" aria-label="Principal">
+    <a href="#capacidades">Qué trae</a>
+    <a href="#descargar">Descargar</a>
+    <a href="#cambios">Cambios</a>
+    <a href="https://github.com/31cxreyes/Vespera" rel="noopener">GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" id="inicio">
+    <div class="hero-texto">
+      <p class="ceja">Launcher de Minecraft: Java Edition</p>
+      <h1>Vespera</h1>
+      <p class="bajada">Cualquier versión publicada, cada instancia en su rincón y todo lo demás resuelto antes de tocar Jugar. Sin pelear con carpetas, Java ni versiones sueltas.</p>
+      <div class="hero-acciones">
+        <a class="boton-principal" data-descargar href="https://github.com/31cxreyes/Vespera/releases/latest">
+          <span>Descargar para Windows</span>
+          <span class="flecha" aria-hidden="true">↓</span>
+        </a>
+        <a class="enlace-sec" href="https://github.com/31cxreyes/Vespera" rel="noopener">Ver el código en GitHub</a>
+      </div>
+      <dl class="datos">
+        <div><dt>Versión actual</dt><dd data-version>0.1.0</dd></div>
+        <div><dt>Plataforma</dt><dd>Windows 10/11 x64</dd></div>
+        <div><dt>Instalador</dt><dd data-peso>generado con Tauri</dd></div>
+      </dl>
+    </div>
+    <figure class="ventana">
+      <div class="ventana-marco">
+        <img src="ventana.png" width="1320" height="820" alt="Ventana de Vespera: barra lateral con Inicio, Instancias, Mundos, Servidores, Mods, Registro, Música y Ajustes; tarjeta de la instancia principal con el botón Jugar.">
+      </div>
+      <figcaption>Interfaz oscura en modo experto. El botón Jugar abre el menú del juego, con tus mundos y servidores a un clic.</figcaption>
+    </figure>
+  </section>
+
+  <section class="seccion capacidades" id="capacidades" aria-labelledby="titulo-capacidades">
+    <header class="seccion-cabeza">
+      <p class="ceja">Qué trae</p>
+      <h2 id="titulo-capacidades">Hecho para saltar directo al juego.</h2>
+    </header>
+    <ol class="lista-capacidades">
+      <li>
+        <span class="indice" aria-hidden="true">01</span>
+        <div class="capacidad">
+          <h3>Una instancia, un mundo aparte</h3>
+          <p>Versión, RAM, carpeta de juego y Java propios para cada instancia. Si una se rompe, las demás siguen intactas; duplicar o exportar es un botón.</p>
+        </div>
+      </li>
+      <li>
+        <span class="indice" aria-hidden="true">02</span>
+        <div class="capacidad">
+          <h3>Cualquier versión y su cargador</h3>
+          <p>Lee el manifiesto oficial de Mojang y lista estables y snapshots. Vanilla, Forge, NeoForge, Fabric y Quilt se instalan solos, y Java se detecta o se descarga si falta.</p>
+        </div>
+      </li>
+      <li>
+        <span class="indice" aria-hidden="true">03</span>
+        <div class="capacidad">
+          <h3>Mods, modpacks y shaders</h3>
+          <p>Busca en Modrinth filtrado por versión y cargador, instala con dependencias obligatorias y verifica SHA-512. Importa <code>.mrpack</code>, zips con mods o shaderpacks sin salir del launcher.</p>
+        </div>
+      </li>
+      <li>
+        <span class="indice" aria-hidden="true">04</span>
+        <div class="capacidad">
+          <h3>Mundos, servidores y música</h3>
+          <p>Lee los mundos reales de cada instancia, abre su carpeta, respalda en zip y entra directo. Mide el latido de tus servidores y lleva tu música, cola y listas en un reproductor sin anuncios.</p>
+        </div>
+      </li>
+      <li>
+        <span class="indice" aria-hidden="true">05</span>
+        <div class="capacidad">
+          <h3>Asistente y actualizador</h3>
+          <p>La primera vez te guía paso a paso en modo básico o experto. Después, Ajustes consulta el último release de GitHub, muestra los cambios y verifica el SHA-256 del instalador antes de bajarlo.</p>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section class="descarga" id="descargar" aria-labelledby="titulo-descargar">
+    <div class="descarga-texto">
+      <p class="ceja">Descarga</p>
+      <h2 id="titulo-descargar">Llevá Vespera a tu PC.</h2>
+      <p class="descarga-nota">Un instalador para Windows x64. Se ejecuta como cualquier programa y no pide Python. El motor trabaja con la biblioteca estándar y las descargas de Mojang, Modrinth y Adoptium.</p>
+      <div class="descarga-acciones">
+        <a class="boton-principal" data-descargar href="https://github.com/31cxreyes/Vespera/releases/latest">
+          <span>Descargar instalador</span>
+          <span class="flecha" aria-hidden="true">↓</span>
+        </a>
+        <a class="enlace-sec" href="https://github.com/31cxreyes/Vespera/releases" rel="noopener">Todos los releases</a>
+      </div>
+    </div>
+    <div class="descarga-ficha" aria-label="Datos del instalador">
+      <div class="ficha-fila"><span>Versión</span><strong data-version>0.1.0</strong></div>
+      <div class="ficha-fila"><span>Archivo</span><strong data-archivo>Vespera_0.1.0_x64-setup.exe</strong></div>
+      <div class="ficha-fila"><span>Tamaño</span><strong data-peso>12,1 MB</strong></div>
+      <div class="ficha-sha">
+        <div class="ficha-sha-cabeza">
+          <span>SHA-256</span>
+          <button type="button" class="copiar" id="copiar-sha">Copiar</button>
+        </div>
+        <code id="sha-instalador">se publica en cada release de GitHub</code>
+      </div>
+    </div>
+  </section>
+
+  <section class="seccion cambios" id="cambios" aria-labelledby="titulo-cambios">
+    <header class="seccion-cabeza">
+      <p class="ceja">Cambios</p>
+      <h2 id="titulo-cambios">Lo último, directo del release.</h2>
+      <p class="seccion-bajada">Las mismas notas que muestra el actualizador dentro del launcher. El archivo completo vive en <a href="https://github.com/31cxreyes/Vespera/blob/main/CHANGELOG.md" rel="noopener">CHANGELOG.md</a>.</p>
+    </header>
+    <div class="cambios-caja" id="web-cambios" aria-live="polite">
+      <p class="cargando">Leyendo el último release de GitHub…</p>
+    </div>
+    <noscript>
+      <div class="cambios-caja">
+        <h3>Vespera 0.1.0</h3>
+        <p>Primer instalador público para Windows x64 con launcher Tauri, interfaz oscura, instancias, mundos, servidores, cargadores, mods desde Modrinth, shaders, música y Spotify+.</p>
+        <p><a href="https://github.com/31cxreyes/Vespera/releases" rel="noopener">Ver las notas completas en GitHub</a>.</p>
+      </div>
+    </noscript>
+  </section>
+</main>
+
+<footer class="pie">
+  <div class="pie-marca">
+    <span class="marca-nombre">Vespera</span>
+    <p>Launcher de escritorio para Minecraft: Java Edition. Código abierto bajo licencia MIT.</p>
+  </div>
+  <nav class="pie-enlaces" aria-label="Enlaces del proyecto">
+    <a href="https://github.com/31cxreyes/Vespera" rel="noopener">Repositorio</a>
+    <a href="https://github.com/31cxreyes/Vespera/releases" rel="noopener">Releases</a>
+    <a href="https://github.com/31cxreyes/Vespera/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
+    <a href="https://github.com/31cxreyes/Vespera/blob/main/LICENSE" rel="noopener">Licencia MIT</a>
+  </nav>
+  <p class="legal">Vespera no es un producto oficial de Minecraft y no está aprobado ni asociado con Mojang ni con Microsoft. <span lang="en">NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</span></p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -33,9 +33,9 @@ if getattr(sys, "frozen", False):
         RAIZ = Path(_meipass)
 sys.path.insert(0, str(RAIZ))
 
-from nucleo import (cargadores, catalogo, desarrollo, estado, exportar, fondo, gpu,
-                    java, mods, modpacks, mundos, musica, registro, remoto,
-                    servidores, shaders, spotify)
+from nucleo import (actualizador, cargadores, catalogo, desarrollo, estado, exportar,
+                    fondo, gpu, java, mods, modpacks, mundos, musica, registro,
+                    remoto, servidores, shaders, spotify)
 from nucleo.cuenta import Cuenta
 from nucleo.estado import Procesos, latido, modalidad
 from nucleo.instancias import Instancias
@@ -54,7 +54,7 @@ fases: dict[str, dict] = {}
 cerrojo = threading.Lock()
 TOKEN: str | None = None
 DEV = False
-VERSION = "0.1.0"
+VERSION = actualizador.VERSION
 
 
 # --------------------------------------------------------------------------
@@ -474,11 +474,13 @@ class Manejador(BaseHTTPRequestHandler):
                     "modo": instancias.ajustes.get("modo", "guiado"),
                     "dev": DEV,
                     "version_launcher": VERSION,
-                    "actualizacion": {
-                        "disponible": False,
-                        "motivo": "no hay canal de actualizaciones publicado",
-                    },
+                    "actualizacion": actualizador.estado_inicial(VERSION),
                 })
+                return
+
+            if ruta == "/api/actualizacion":
+                forzar = (consulta.get("forzar") or ["0"])[0].lower() in ("1", "si", "sí", "true")
+                self._json(actualizador.consultar(VERSION, forzar=forzar))
                 return
 
             if ruta == "/api/cuenta":
@@ -876,13 +878,16 @@ class Manejador(BaseHTTPRequestHandler):
         except KeyError as fallo:
             self._json({"ok": False, "motivo": f"no existe: {fallo}"}, 404)
         except (ValueError, FileNotFoundError, PermissionError, mods.FalloMods,
-                exportar.FalloExportar) as fallo:
+                exportar.FalloExportar, actualizador.FalloActualizador) as fallo:
             self._json({"ok": False, "motivo": str(fallo)}, 400)
         except Exception as fallo:  # noqa: BLE001
             traceback.print_exc()
             self._json({"ok": False, "motivo": f"{type(fallo).__name__}: {fallo}"}, 500)
 
     def _post(self, ruta: str, cuerpo: dict):
+        if ruta == "/api/actualizacion/descargar":
+            return actualizador.descargar_ultima(VERSION, DATOS)
+
         if ruta == "/api/jugar":
             ident = str(cuerpo.get("instancia", ""))
             instancias.obtener(ident)

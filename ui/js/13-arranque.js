@@ -13,6 +13,10 @@ async function iniciar() {
     S.configurado = d.configurado !== false;
     S.modo = d.modo || S.ajustes.modo || "guiado";
     S.dev = Boolean(d.dev);
+    S.version = d.version_launcher || "";
+    S.actualizacion = d.actualizacion || null;
+    if (typeof AZ !== "undefined" && !AZ.datos) AZ.datos = S.actualizacion;
+    if (typeof pintarActualizador === "function") pintarActualizador();
     document.body.classList.toggle("dev", S.dev);
     $("jugador-nombre").value = S.ajustes.jugador || "Jugador";
     pintarAvatarJugador(S.ajustes.jugador);

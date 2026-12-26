@@ -203,6 +203,21 @@ class MockHandler(BaseHTTPRequestHandler):
             return
         if ruta == "/api/spotify/resolver":
             return self._json({"ok": False, "motivo": "sin conexion en modo de prueba"})
+        if ruta == "/api/actualizacion":
+            return self._json({
+                "disponible": True, "comprobado": True, "actual": "0.1.0",
+                "ultima": "0.2.0", "tag": "v0.2.0", "nombre": "Vespera 0.2.0",
+                "publicado": "2026-12-26T12:00:00Z",
+                "notas": "## Novedades\n\n- Actualizador integrado con verificacion SHA-256.\n- Mejoras del asistente y del reproductor.\n- Correccion de estilos en el registro.",
+                "pagina": "https://github.com/31cxreyes/Vespera/releases/tag/v0.2.0",
+                "instalador": {
+                    "nombre": "Vespera_0.2.0_x64-setup.exe",
+                    "url": "https://example.invalid/Vespera_0.2.0_x64-setup.exe",
+                    "tamano": 13000000,
+                    "sha256": "a" * 64,
+                },
+                "verificable": True,
+            })
         return self._json({"ok": True})
 
     def do_POST(self):
@@ -217,6 +232,11 @@ class MockHandler(BaseHTTPRequestHandler):
             }})
         if ruta == "/api/musica/listas":
             return self._json({"ok": True, "favoritos": CANCIONES[:2], "listas": []})
+        if ruta == "/api/actualizacion/descargar":
+            return self._json({
+                "ok": True, "archivo": "Vespera_0.2.0_x64-setup.exe",
+                "bytes": 13000000, "sha256": "a" * 64, "version": "0.2.0",
+            })
         return self._json({"ok": True})
 
 

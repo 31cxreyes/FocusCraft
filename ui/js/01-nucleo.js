@@ -1,5 +1,4 @@
-// Vespera - interfaz. Todo pasa por servidor.py.
-// Vespera - interfaz. Todo pasa por servidor.py.
+// Vespera - estado, utilidades y navegacion entre vistas.
 
 const $ = (id) => document.getElementById(id);
 const S = {
@@ -27,6 +26,8 @@ const S = {
   dev: false,
   mods: [],
   busquedaMods: [],
+  version: "",
+  actualizacion: null,
 };
 
 const NOMBRE_CARGADOR = {
@@ -107,5 +108,6 @@ function alAbrirVista(vista) {
     pintarAjustesGlobales();
     pintarAjustesInstancia();
     if (S.activa) cargarGpu();
+    if (typeof actualizadorAlAbrir === "function") actualizadorAlAbrir();
   }
 }

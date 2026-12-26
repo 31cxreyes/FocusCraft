@@ -41,6 +41,8 @@ desktop.ini
 *.token
 *.secret
 *.pem
+*.pfx
+*.p12
 .env
 cliente_ms.txt
 

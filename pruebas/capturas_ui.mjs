@@ -109,6 +109,11 @@ const BASE = `(() => {
   const cajaCrash = document.getElementById("crash-caja");
   if (cajaCrash) cajaCrash.classList.add("oculto");
   if (typeof W !== "undefined") { W.abierto = false; W.ocupado = false; }
+  if (typeof AZ !== "undefined") {
+    AZ.datos = null; AZ.cargando = false; AZ.descargando = false; AZ.autoHecho = false;
+    AZ.descarga = null; AZ.error = ""; AZ.notasVisibles = false;
+    if (typeof pintarActualizador === "function") pintarActualizador();
+  }
   if (typeof S !== "undefined") {
     S.ajustes.modo = "experto";
     if (typeof aplicarModoInterfaz === "function") aplicarModoInterfaz();
@@ -180,7 +185,29 @@ const ESTADOS = [
       M.spotify = { buscando: false, preparando: false, error: "No se pudo resolver el enlace de Spotify en modo de prueba.", resultado: null };
       seleccionarTabMusica("spotify"); pintarSpotify(); await new Promise(r => setTimeout(r, 150)); return true; })()`,
   },
-  { nombre: "ajustes", js: `(async () => { ${BASE}; S.ajustes.modo = "experto"; aplicarModoInterfaz(); mostrarDrawer("ajustes"); await new Promise(r => setTimeout(r, 300)); return true; })()` },
+  { nombre: "ajustes", js: `(async () => { ${BASE}; S.ajustes.modo = "experto"; aplicarModoInterfaz(); mostrarDrawer("ajustes"); await new Promise(r => setTimeout(r, 500)); return true; })()` },
+  {
+    nombre: "ajustes-actualizacion",
+    js: `(async () => { ${BASE}; S.ajustes.modo = "experto"; aplicarModoInterfaz(); mostrarDrawer("ajustes"); await new Promise(r => setTimeout(r, 500));
+      const b = document.getElementById("actualizador-notas-toggle"); if (b && !b.classList.contains("oculto")) b.click();
+      document.getElementById("actualizador-bloque").scrollIntoView({ block: "center" });
+      await new Promise(r => setTimeout(r, 150)); return true; })()`,
+  },
+  {
+    nombre: "ajustes-descarga",
+    js: `(async () => { ${BASE}; S.ajustes.modo = "experto"; aplicarModoInterfaz(); mostrarDrawer("ajustes"); await new Promise(r => setTimeout(r, 500));
+      const b = document.getElementById("actualizador-descargar"); if (b && !b.classList.contains("oculto")) b.click();
+      await new Promise(r => setTimeout(r, 350));
+      document.getElementById("actualizador-bloque").scrollIntoView({ block: "center" });
+      return true; })()`,
+  },
+  {
+    nombre: "ajustes-actualizador-error",
+    js: `(async () => { ${BASE}; S.ajustes.modo = "experto"; aplicarModoInterfaz(); mostrarDrawer("ajustes"); await new Promise(r => setTimeout(r, 500));
+      AZ.error = "sin conexion con GitHub, proba de nuevo"; AZ.cargando = false; pintarActualizador();
+      document.getElementById("actualizador-bloque").scrollIntoView({ block: "center" });
+      await new Promise(r => setTimeout(r, 100)); return true; })()`,
+  },
   {
     nombre: "ajustes-basico",
     js: `(async () => { ${BASE}; S.ajustes.modo = "guiado"; aplicarModoInterfaz(); mostrarDrawer("ajustes"); await new Promise(r => setTimeout(r, 200)); return true; })()`,

@@ -58,9 +58,10 @@
 - [x] Filtro del registro por nivel y fuente, en tiempo real.
 - [x] Atajos: Enter juega, Esc cierra menú o asistente.
 - [x] Sistema de diseño: tokens de color, tipografía, espaciado, radios, sombras, movimiento y capas; estados de foco/hover/activo/deshabilitado en todos los controles; placeholder y selección tematizados; iconos SVG de navegación consistentes.
-- [x] Cobertura de clases CSS contra HTML/JS como test, y regresión visual automática (capturas headless en 3 tamaños sobre 20 estados, job `visual` en CI).
-- [x] `ui/app.js` (4060 líneas) dividido en 12 módulos numerados en `ui/js/` (núcleo, instancias, mundos, servidores/cuenta, jugar, ajustes/fondo, jugador/registro, asistente, música, Spotify/reproductor, eventos, arranque), cargados en orden y sin duplicados.
-- [x] Tests de arquitectura de módulos (orden en `index.html`, sin `app.js`, sin declaraciones repetidas, arranque único) y `node --check` sobre cada módulo en CI.
+- [x] Cobertura de clases CSS contra HTML/JS como test, y regresión visual automática (capturas headless en 3 tamaños sobre 23 estados, incluidos actualizador en Ajustes, job `visual` en CI).
+- [x] `ui/app.js` (4060 líneas) dividido en 13 módulos numerados en `ui/js/` (núcleo, instancias, mundos, servidores/cuenta, jugar, ajustes/fondo, jugador/registro, asistente, música, Spotify/reproductor, actualizador, eventos, arranque), cargados en orden y sin duplicados.
+- [x] Tests de arquitectura de módulos (orden en `index.html`, sin `app.js`, sin declaraciones repetidas, arranque único) y `node --check` sobre cada módulo y `web/app.js` en CI.
+- [x] Bloque **Actualizaciones** en Ajustes: versión actual, buscar, ver cambios, descargar instalador verificado.
 
 ### Mods y shaders
 - [x] Buscar mods en Modrinth filtrados por versión y cargador.
@@ -94,7 +95,13 @@
 - [x] Datos del jugador en `%APPDATA%\Vespera` con migración desde `datos/` sin borrar el original.
 - [x] Repositorio `31cxreyes/Vespera` en GitHub con `main` y ramas de trabajo.
 - [x] Workflow `verificar` en verde en `main` y primer release publicado: [v0.1.0](https://github.com/31cxreyes/Vespera/releases/tag/v0.1.0).
+- [x] Actualizador del launcher: consulta `releases/latest` de GitHub, notas de cambios, SHA-256 del `digest` y descarga verificada a `datos/actualizaciones/` sin ejecutar nada.
+- [x] `CHANGELOG.md` en formato Keep a Changelog, con sección `Sin publicar` y versión `0.1.0`.
+- [x] Sitio web estático en `web/` (landing oscura, descarga, SHA-256 y cambios desde GitHub), listo para GitHub Pages.
+- [x] Guía de firma Authenticode opcional con `signtool` en `docs/PUBLICAR.md`.
 - [ ] Probar el workflow `empaquetar` de GitHub Actions (el instalador se armó y probó en Windows local).
+- [ ] Publicar el sitio `web/` en GitHub Pages (requiere activar Pages en el repo).
+- [ ] Firmar el instalador con un certificado Authenticode propio y volver a publicar un release.
 - [ ] Decidir el modo offline por defecto de la build pública.
 - [ ] Capturas y README final sin contenido de terceros.
 
@@ -102,4 +109,5 @@
 - [ ] Crear mundo sin abrir el juego (hoy el botón abre Minecraft para crearlo).
 - [ ] Presets de RAM por versión (1.8.9 pide menos que 26.x).
 - [ ] Copia de seguridad automática antes de actualizar una instancia.
-- [ ] Actualización automática del launcher.
+- [ ] Autoinstalación del launcher al cerrar (hoy descarga el instalador verificado y el jugador lo abre a mano).
+- [ ] Recompilar `Vespera.exe`/`vespera-backend.exe` con los cambios nuevos de interfaz y actualizador.

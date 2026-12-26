@@ -16,6 +16,9 @@ quiera y juegue sin pelearse con carpetas.
   Para armarlo vos mismo: `herramientas\construir-instalador.bat`
   (ver [docs/PUBLICAR.md](docs/PUBLICAR.md)).
 - Código fuente: [github.com/31cxreyes/Vespera](https://github.com/31cxreyes/Vespera).
+- Changelog: [CHANGELOG.md](CHANGELOG.md).
+- Sitio web: carpeta estática [`web/`](web/) lista para GitHub Pages
+  (ver [docs/PUBLICAR.md](docs/PUBLICAR.md)).
 
 ---
 
@@ -55,6 +58,10 @@ quiera y juegue sin pelearse con carpetas.
   álbumes, playlists y artistas de Spotify (metadatos públicos, sin cuenta).
   El audio se mapea a la mejor coincidencia de YouTube y suena en el mismo
   reproductor, sin anuncios.
+- **Actualizador**: en Ajustes consulta el último release estable de GitHub,
+  muestra las notas de cambios y, si el instalador trae SHA-256 publicado,
+  lo descarga verificado a `datos/actualizaciones/` sin ejecutarlo solo.
+  Se puede apagar con `VESPERA_SIN_ACTUALIZACIONES=1`.
 
 ## Qué no hace
 
@@ -75,8 +82,10 @@ quiera y juegue sin pelearse con carpetas.
 | Interfaz (rail, hero, panel, modal) | Funcionando |
 | App Android (control remoto por Wi-Fi) | Funcionando |
 | Spotify + (enlaces, búsqueda y playlists) | Funcionando |
+| Actualizador (releases de GitHub, SHA-256) | Funcionando en código; falta recompilar el instalador |
 | Fabric + Iris + Sodium | Pendiente |
-| Cuenta Microsoft (build pública) | Pendiente |
+| Cuenta Microsoft (build pública) | Pendiente (requiere Application ID aprobado) |
+| Sitio web `web/` | Listo; falta activar GitHub Pages |
 
 Probado en este equipo: 26.3 (Java 25), 1.20.6 (Java 21) y 1.8.9 (Java 8).
 
@@ -168,7 +177,10 @@ nucleo/mundos.py     listar, respaldar, duplicar, borrar e importar mundos
 nucleo/servidores.py leer y escribir servers.dat
 nucleo/nbt.py        lector/escritor NBT propio
 nucleo/estado.py     procesos vivos y latido de servidores
+nucleo/actualizador.py releases de GitHub, SHA-256 y descarga verificada
 servidor.py          API local en 127.0.0.1 y estáticos de ui/
+web/                 sitio público estático (GitHub Pages)
+CHANGELOG.md         cambios por versión (Keep a Changelog)
 escritorio/          launcher nativo Tauri/WebView2 (fuente, bats, release)
 escritorio/iniciar-pc.bat  abre el launcher
 escritorio/servidor-telefono.bat  backend en red local para el telefono
@@ -192,7 +204,9 @@ python -m unittest discover -s pruebas -p "test_*.py"
 ```
 
 Motor y backends Python usan solo la biblioteca estándar. Las pruebas de
-NBT, instancias, mundos y servidores no necesitan internet.
+NBT, instancias, mundos, servidores y actualizador no necesitan internet: el
+actualizador usa un canal falso local. La regresión visual se corre con
+`VESPERA_VISUAL=1` y Edge headless, y en CI tiene su propio job.
 
 ## Fondo y tipografías
 
@@ -221,7 +235,8 @@ MIT. Ver [LICENSE](LICENSE).
   publicación.
 - [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) — capas y flujo de arranque.
 - [docs/HOJA-DE-RUTA.md](docs/HOJA-DE-RUTA.md) — qué está hecho y qué sigue.
-- [docs/PUBLICAR.md](docs/PUBLICAR.md) — instalador, backend empaquetado e id de Microsoft.
+- [docs/PUBLICAR.md](docs/PUBLICAR.md) — instalador, actualizador, firma Authenticode opcional, sitio web, changelog e id de Microsoft.
+- [CHANGELOG.md](CHANGELOG.md) — cambios por versión.
 
 El código es propio. Minecraft es una marca de Mojang Studios / Microsoft.
 Este proyecto no está afiliado a ellos.

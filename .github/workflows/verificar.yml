@@ -59,6 +59,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           node --check pruebas/capturas_ui.mjs
+          node --check web/app.js
 
       - name: Regresion visual en Edge headless
         shell: pwsh

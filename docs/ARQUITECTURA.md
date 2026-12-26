@@ -26,6 +26,7 @@
 |    estado.py     procesos vivos y Server List Ping         |
 |    mods.py       mods de Modrinth por instancia            |
 |    modpacks.py   importar .mrpack y zip                    |
+|    actualizador.py releases de GitHub, SHA-256 y descarga |
 +-----------------------------------------------------------+
 ```
 
@@ -109,6 +110,7 @@ datos/
       logs/               latest.log y arranque.log
   papelera/               instancias y mundos borrados
   respaldos/              .zip de mundos
+  actualizaciones/        instaladores verificados por SHA-256
   cache/                  manifiesto, Java detectado, descargas temporales
 ```
 
@@ -210,8 +212,47 @@ aparte en su PC; esa pieza vive fuera de este programa.
 
 ## Actualizaciones
 
-No hay un canal de releases publicado. `/api/inicio` informa que no hay
-actualizacion disponible en vez de inventar un servidor de versiones.
+`nucleo/actualizador.py` lee `releases/latest` del repo publico
+`31cxreyes/Vespera` y lo compara con `VERSION` (`0.1.0`), que `servidor.py`
+importa de ahi. No hay servidor de versiones propio ni se inventa un GUID o
+un canal.
+
+```
+Ajustes (ui/js/11-actualizador.js)
+  GET /api/actualizacion?forzar=1  -> actualizador.consultar()
+  POST /api/actualizacion/descargar -> actualizador.descargar_ultima()
+        |
+        v
+  api.github.com/.../releases/latest
+        |  tag_name, draft, prerelease, body, assets[].digest
+        v
+  datos/actualizaciones/<instalador>.part -> SHA-256 -> renombrar
+```
+
+- `/api/inicio` llama a `actualizador.estado_inicial()`: no sale a la red,
+  solo devuelve una consulta cacheada vigente o `sin consultar`.
+- La cache es de 300 s por `version actual | URL`; `forzar=1` la saltea.
+- Solo se aceptan releases estables (no borrador ni prerelease) con una
+  version numerica mayor. El instalador es el `.exe` con `vespera` y `setup`
+  en el nombre, preferentemente `x64`.
+- El SHA-256 sale del campo `digest` del asset (`sha256:...`). Si falta, la
+  interfaz muestra la version nueva pero no ofrece descarga.
+- La descarga exige HTTPS (o loopback en pruebas), corta a los 250 MB, escribe
+  un `.part` y solo renombra si el hash coincide. Si el archivo ya existe con
+  el mismo hash, lo reutiliza. Nunca ejecuta ni instala nada.
+- `VESPERA_SIN_ACTUALIZACIONES=1` apaga todo; `VESPERA_ACTUALIZACIONES_URL`
+  cambia el canal (solo HTTPS o loopback).
+- La interfaz muestra estado, notas del release con formato markdown simple,
+  enlace al release y error legible si no hay red, no hay releases o GitHub
+  limita las consultas.
+
+El sitio publico (`web/`) no depende de `servidor.py`: es HTML, CSS y JS
+estaticos. `web/app.js` consulta la misma API de GitHub directamente desde el
+navegador para mostrar version, archivo, peso, SHA-256 y notas, con enlaces de
+respaldo a los releases.
+
+El detalle de publicacion, firma Authenticode opcional, deploy del sitio y
+sincronizacion de versiones esta en `docs/PUBLICAR.md`.
 
 ## Decisiones
 
@@ -237,7 +278,9 @@ actualizacion disponible en vez de inventar un servidor de versiones.
 
 | Método | Ruta | Qué hace |
 |---|---|---|
-| GET | `/api/inicio` | ajustes, instancias (con Java), JVMs, últimas versiones |
+| GET | `/api/inicio` | ajustes, instancias (con Java), JVMs, últimas versiones y estado del actualizador |
+| GET | `/api/actualizacion?forzar=1` | consulta el último release estable de GitHub |
+| POST | `/api/actualizacion/descargar` | baja y verifica el instalador en `datos/actualizaciones/` |
 | GET | `/api/versiones?tipo=&buscar=` | catálogo de Mojang filtrado |
 | GET | `/api/java` | JVMs detectados (refresca) |
 | GET | `/api/estado?instancia=` | fases y proceso de esa instancia |

@@ -238,6 +238,7 @@ function conectarEventos() {
   });
 
   conectarMusica();
+  if (typeof conectarActualizador === "function") conectarActualizador();
 
   document.addEventListener("keydown", (e) => {
     const enCampo = e.target instanceof Element
