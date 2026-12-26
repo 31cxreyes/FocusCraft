@@ -59,6 +59,8 @@
 - [x] Atajos: Enter juega, Esc cierra menú o asistente.
 - [x] Sistema de diseño: tokens de color, tipografía, espaciado, radios, sombras, movimiento y capas; estados de foco/hover/activo/deshabilitado en todos los controles; placeholder y selección tematizados; iconos SVG de navegación consistentes.
 - [x] Cobertura de clases CSS contra HTML/JS como test, y regresión visual automática (capturas headless en 3 tamaños sobre 20 estados, job `visual` en CI).
+- [x] `ui/app.js` (4060 líneas) dividido en 12 módulos numerados en `ui/js/` (núcleo, instancias, mundos, servidores/cuenta, jugar, ajustes/fondo, jugador/registro, asistente, música, Spotify/reproductor, eventos, arranque), cargados en orden y sin duplicados.
+- [x] Tests de arquitectura de módulos (orden en `index.html`, sin `app.js`, sin declaraciones repetidas, arranque único) y `node --check` sobre cada módulo en CI.
 
 ### Mods y shaders
 - [x] Buscar mods en Modrinth filtrados por versión y cargador.

@@ -9,7 +9,16 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 CSS = (RAIZ / "ui" / "estilo.css").read_text(encoding="utf-8")
 HTML = (RAIZ / "ui" / "index.html").read_text(encoding="utf-8")
-JS = (RAIZ / "ui" / "app.js").read_text(encoding="utf-8")
+MODULOS = RAIZ / "ui" / "js"
+
+
+def leer_js() -> str:
+    return "\n".join(
+        p.read_text(encoding="utf-8") for p in sorted(MODULOS.glob("*.js"))
+    )
+
+
+JS = leer_js()
 
 # Clases que marcan estado en el DOM y no necesitan regla propia (se manejan
 # desde el elemento o desde reglas por ancestro como body.modo-basico).
@@ -159,6 +168,54 @@ class EstadosDeComponentes(unittest.TestCase):
         self.assertRegex(CSS, r"::placeholder\s*\{[^}]*color:\s*var\(--tenue\)")
         self.assertRegex(CSS, r"::selection\s*\{[^}]*background:")
         self.assertRegex(CSS, r"input\[type=\"range\"\]\s*\{[^}]*accent-color:\s*var\(--acento\)")
+
+
+class ModulosDeInterfaz(unittest.TestCase):
+    def test_app_js_unico_ya_no_existe(self):
+        self.assertFalse((RAIZ / "ui" / "app.js").exists())
+        self.assertNotIn("app.js", HTML)
+
+    def test_indice_carga_los_modulos_en_orden(self):
+        srcs = re.findall(r'<script src="([^"]+)"></script>', HTML)
+        esperados = [f"js/{p.name}" for p in sorted(MODULOS.glob("*.js"))]
+        self.assertEqual(srcs, esperados)
+        self.assertGreaterEqual(len(srcs), 8)
+        self.assertEqual(srcs[-1], "js/12-arranque.js")
+        for src in srcs:
+            self.assertTrue((RAIZ / "ui" / src).is_file(), src)
+        self.assertEqual(len(re.findall(r"<script", HTML)), len(srcs), "hay scripts inline")
+
+    def test_modulos_con_cabecera_y_tamano_razonable(self):
+        for modulo in sorted(MODULOS.glob("*.js")):
+            texto = modulo.read_text(encoding="utf-8")
+            lineas = texto.splitlines()
+            with self.subTest(modulo=modulo.name):
+                self.assertTrue(lineas[0].startswith("// Vespera"), lineas[0])
+                self.assertTrue(texto.endswith("\n"))
+                self.assertLess(len(lineas), 1100, "modulo demasiado grande")
+
+    def test_declaraciones_sin_duplicados_entre_modulos(self):
+        vistos: dict[str, str] = {}
+        for modulo in sorted(MODULOS.glob("*.js")):
+            texto = modulo.read_text(encoding="utf-8")
+            for m in re.finditer(r"^(?:async )?function (\w+)\(", texto, flags=re.M):
+                nombre = m.group(1)
+                self.assertNotIn(nombre, vistos, f"{nombre} repetida en {modulo.name} y {vistos.get(nombre)}")
+                vistos[nombre] = modulo.name
+            for m in re.finditer(r"^(?:const|let|var) (\w+)\s*=", texto, flags=re.M):
+                nombre = m.group(1)
+                self.assertNotIn(nombre, vistos, f"{nombre} repetida en {modulo.name} y {vistos.get(nombre)}")
+                vistos[nombre] = modulo.name
+        self.assertGreater(len(vistos), 100)
+
+    def test_arranque_unico_al_final(self):
+        apariciones = re.findall(r"^iniciar\(\);\s*$", JS, flags=re.M)
+        self.assertEqual(len(apariciones), 1)
+        arranque = (MODULOS / "12-arranque.js").read_text(encoding="utf-8")
+        self.assertTrue(arranque.rstrip().endswith("iniciar();"))
+        inicio = (MODULOS / "01-nucleo.js").read_text(encoding="utf-8")
+        self.assertIn("const S = {", inicio)
+        self.assertIn("function mostrarDrawer(", inicio)
 
 
 class Iconografia(unittest.TestCase):

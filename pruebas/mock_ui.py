@@ -126,8 +126,8 @@ class MockHandler(BaseHTTPRequestHandler):
             return self._archivo(UI / "index.html")
         if ruta == "/estilo.css":
             return self._archivo(UI / "estilo.css")
-        if ruta == "/app.js":
-            return self._archivo(UI / "app.js")
+        if ruta.startswith("/js/") and ruta.endswith(".js") and "/" not in ruta[4:]:
+            return self._archivo(UI / "js" / ruta[4:])
         if ruta == "/favicon.png":
             return self._archivo(UI / "favicon.png")
         if ruta == "/logo.svg":

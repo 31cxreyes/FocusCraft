@@ -54,7 +54,10 @@ jobs:
       - name: Sintaxis del JavaScript
         shell: pwsh
         run: |
-          node --check ui/app.js
+          Get-ChildItem ui/js -Filter *.js | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           node --check pruebas/capturas_ui.mjs
 
       - name: Regresion visual en Edge headless

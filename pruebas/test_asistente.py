@@ -7,7 +7,9 @@ import unittest
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-JS = (RAIZ / "ui" / "app.js").read_text(encoding="utf-8")
+JS = "\n".join(
+    p.read_text(encoding="utf-8") for p in sorted((RAIZ / "ui" / "js").glob("*.js"))
+)
 CSS = (RAIZ / "ui" / "estilo.css").read_text(encoding="utf-8")
 
 
