@@ -6,9 +6,9 @@ Python (`servidor.py`) en loopback.
 
 ## Importante
 
-- Todo el launcher nuevo vive en `escritorio/`.
-- El launcher viejo (`iniciar.bat`, `panel.bat`, `ventana.py`) fue borrado.
-- No cambia `nucleo/`, `ui/`, `panel/` ni los datos del juego.
+- El launcher vive en `escritorio/` y la interfaz en `ui/`.
+- El launcher viejo (`ventana.py` y los scripts con `msedge --app`) fue borrado.
+- No cambia `nucleo/`, `ui/` ni los datos del juego.
 
 ## Cómo se abre
 
@@ -20,8 +20,8 @@ escritorio\iniciar-pc.bat
 `compilar.bat` genera `target\release\vespera-escritorio.exe` (~9 MB).
 `iniciar-pc.bat` abre la ventana principal.
 
-Probado el 16-12-2026: ambas ventanas abren, responden la API local y al
-cerrarse matan su backend Python sin dejar listeners ni WebView2 colgados.
+Probado el 25-12-2026: la ventana abre, responde la API local y al cerrarse
+mata su backend Python sin dejar listeners ni WebView2 colgados.
 
 ## Qué hace
 

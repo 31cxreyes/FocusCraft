@@ -40,5 +40,26 @@ class AsistenteClases(unittest.TestCase):
         self.assertIn(".wz-resumen-fila", CSS)
 
 
+class ImportarZip(unittest.TestCase):
+    def test_zip_espera_version_y_confirmacion(self):
+        html = (RAIZ / "ui" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="pack-confirmar"', html)
+        self.assertIn("packZipPendiente = archivo", JS)
+        self.assertIn("confirmarPackZip", JS)
+        self.assertIn('$("pack-mc").focus()', JS)
+        # el archivo no se sube dentro del change del input
+        inicio = JS.index("async function importarPack")
+        fin = JS.index("async function confirmarPackZip")
+        cuerpo = JS[inicio:fin]
+        self.assertNotIn("body: archivo", cuerpo)
+        self.assertIn("packZipPendiente = archivo", cuerpo)
+
+    def test_mrpack_sigue_subiendo_al_elegirlo(self):
+        inicio = JS.index("async function importarPack")
+        fin = JS.index("async function confirmarPackZip")
+        cuerpo = JS[inicio:fin]
+        self.assertIn("await subirPack(archivo)", cuerpo)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -74,7 +74,6 @@ quiera y juegue sin pelearse con carpetas.
 | Interfaz (rail, hero, panel, modal) | Funcionando |
 | App Android (control remoto por Wi-Fi) | Funcionando |
 | Spotify + (enlaces, búsqueda y playlists) | Funcionando |
-| Spotify + (enlaces, b?squeda y playlists) | Funcionando |
 | Fabric + Iris + Sodium | Pendiente |
 | Cuenta Microsoft (build pública) | Pendiente |
 

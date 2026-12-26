@@ -1123,16 +1123,13 @@ async function exportarInstancia() {
   } catch (e) { aviso(String(e.message), true); }
 }
 
-async function importarPack(e) {
-  const archivo = e.target.files && e.target.files[0];
-  if (!archivo) return;
-  const zipSuelto = archivo.name.toLowerCase().endsWith(".zip") && !archivo.name.toLowerCase().endsWith(".mrpack");
-  if (zipSuelto) $("pack-zip-campos").classList.remove("oculto");
+const PISTA_PACK = "Importá un .mrpack de Modrinth o un .zip con mods. Un zip de CurseForge que solo lista IDs no se puede bajar sin clave de API.";
+let packZipPendiente = null;
+
+async function subirPack(archivo, mc = "", cargador = "") {
+  aviso("importando pack…");
+  pintarEstadoTira({ fase: "descargando", detalle: archivo.name });
   try {
-    aviso("importando pack…");
-    pintarEstadoTira({ fase: "descargando", detalle: archivo.name });
-    const mc = ($("pack-mc") && $("pack-mc").value) || "";
-    const cargador = ($("pack-cargador") && $("pack-cargador").value) || "fabric";
     const r = await fetch(
       `/api/modpacks/importar?nombre=${encodeURIComponent(archivo.name.replace(/\.(mrpack|zip)$/i, ""))}&mc=${encodeURIComponent(mc)}&cargador=${encodeURIComponent(cargador)}`,
       { method: "POST", headers: { "Content-Type": "application/zip" }, body: archivo },
@@ -1143,11 +1140,60 @@ async function importarPack(e) {
     if (d.instancia) await seleccionar(d.instancia.id);
     aviso(`pack importado · ${d.instancia.nombre}`);
     mostrarDrawer("inicio");
+    return true;
   } catch (err) {
     aviso(String(err.message), true);
+    return false;
   } finally {
     pintarEstadoTira();
-    e.target.value = "";
+  }
+}
+
+async function importarPack(e) {
+  const archivo = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!archivo) return;
+  const zipSuelto = archivo.name.toLowerCase().endsWith(".zip");
+  if (zipSuelto) {
+    packZipPendiente = archivo;
+    $("pack-zip-campos").classList.remove("oculto");
+    $("pack-pista").textContent = `Zip elegido: ${archivo.name}. Indicá la versión de Minecraft y el cargador, y pulsá "Importar zip".`;
+    $("pack-mc").focus();
+    return;
+  }
+  packZipPendiente = null;
+  $("pack-zip-campos").classList.add("oculto");
+  $("pack-pista").textContent = PISTA_PACK;
+  await subirPack(archivo);
+}
+
+async function confirmarPackZip() {
+  const archivo = packZipPendiente;
+  if (!archivo) {
+    aviso("elegí primero un archivo .zip", true);
+    return;
+  }
+  const mc = ($("pack-mc").value || "").trim();
+  if (!mc) {
+    aviso("falta la versión de Minecraft (ej. 1.20.1)", true);
+    $("pack-mc").focus();
+    return;
+  }
+  const cargador = $("pack-cargador").value || "fabric";
+  const boton = $("pack-confirmar");
+  boton.disabled = true;
+  boton.textContent = "Importando…";
+  try {
+    const ok = await subirPack(archivo, mc, cargador);
+    if (ok) {
+      packZipPendiente = null;
+      $("pack-zip-campos").classList.add("oculto");
+      $("pack-pista").textContent = PISTA_PACK;
+      $("pack-mc").value = "";
+    }
+  } finally {
+    boton.disabled = false;
+    boton.textContent = "Importar zip";
   }
 }
 
@@ -3873,6 +3919,10 @@ function conectarEventos() {
   if ($("crash-log")) $("crash-log").addEventListener("click", () => mostrarDrawer("registro"));
   if ($("pack-importar")) $("pack-importar").addEventListener("click", () => $("archivo-pack").click());
   if ($("archivo-pack")) $("archivo-pack").addEventListener("change", importarPack);
+  if ($("pack-confirmar")) $("pack-confirmar").addEventListener("click", confirmarPackZip);
+  if ($("pack-mc")) $("pack-mc").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); confirmarPackZip(); }
+  });
   $("ajuste-shaders").addEventListener("change", alternarShaders);
   $("ajuste-gpu").addEventListener("change", guardarGpu);
   $("gpu-detectar").addEventListener("click", () => cargarGpu(true));

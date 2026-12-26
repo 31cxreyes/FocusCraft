@@ -117,13 +117,14 @@
     </div>
     <p class="pista" id="pack-pista">Importá un .mrpack de Modrinth o un .zip con mods. Un zip de CurseForge que solo lista IDs no se puede bajar sin clave de API.</p>
     <div class="fila pack-zip oculto" id="pack-zip-campos">
-      <input id="pack-mc" placeholder="versión, ej. 1.20.1" maxlength="20">
-      <select id="pack-cargador">
+      <input id="pack-mc" placeholder="versión de Minecraft, ej. 1.20.1" maxlength="20" aria-label="Versión de Minecraft">
+      <select id="pack-cargador" aria-label="Cargador">
         <option value="fabric">Fabric</option>
         <option value="quilt">Quilt</option>
         <option value="forge">Forge</option>
         <option value="neoforge">NeoForge</option>
       </select>
+      <button type="button" class="mini" id="pack-confirmar">Importar zip</button>
     </div>
     <input id="buscar" class="buscador campo-buscar" type="search" placeholder="filtrar por nombre o versión…" autocomplete="off">
     <div class="lista-tarjetas lista-instancias" id="lista-instancias"></div>
