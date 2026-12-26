@@ -61,5 +61,36 @@ class ImportarZip(unittest.TestCase):
         self.assertIn("await subirPack(archivo)", cuerpo)
 
 
+class ReproductorBotones(unittest.TestCase):
+    def test_botones_de_control_tienen_icono_visible(self):
+        html = (RAIZ / "ui" / "index.html").read_text(encoding="utf-8")
+        for ident in ("player-aleatorio", "player-prev", "player-play", "player-next"):
+            self.assertIn(f'id="{ident}"', html)
+        self.assertRegex(CSS, r"\.p-btn\s*\{[^}]*display:\s*inline-flex[^}]*width:\s*34px[^}]*height:\s*34px")
+        self.assertRegex(CSS, r"\.p-btn svg\s*\{[^}]*width:\s*18px[^}]*height:\s*18px")
+        self.assertRegex(CSS, r"\.player-controles\s*\{[^}]*display:\s*flex")
+        self.assertIn('.p-play svg { width: 20px; height: 20px; }', CSS)
+        self.assertRegex(CSS, r"\.p-btn\.p-texto\s*\{[^}]*width:\s*auto")
+
+    def test_el_boton_play_cambia_entre_pausa_y_reproducir(self):
+        self.assertIn('$("player-play").innerHTML = M.sonando ? SVG_PAUSE : SVG_PLAY;', JS)
+        self.assertIn('$("player-play").title = M.sonando ? "Pausar" : "Reproducir";', JS)
+
+    def test_vistas_de_musica_tienen_estilos(self):
+        for regla in (
+            r"\.m-track\s*\{",
+            r"\.m-portada\s*\{",
+            r"\.m-info\s*\{",
+            r"\.m-btn\s*\{",
+            r"\.m-playlist\.abierta\s+\.m-lista-tracks\s*\{[^}]*display:\s*block",
+            r"\.m-lista-tracks\s*\{[^}]*display:\s*none",
+            r"\.m-spotify-card\s*\{",
+            r"\.m-spotify-ficha\s*\{",
+            r"\.jugar-menu-item\s*\{",
+            r"\.jugar-menu-meta\s*\{",
+        ):
+            self.assertRegex(CSS, regla)
+
+
 if __name__ == "__main__":
     unittest.main()

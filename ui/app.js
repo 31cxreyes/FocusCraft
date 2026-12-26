@@ -3556,6 +3556,7 @@ function actualizarPlayerUI() {
   }
   $("player-play").innerHTML = M.sonando ? SVG_PAUSE : SVG_PLAY;
   $("player-play").setAttribute("aria-label", M.sonando ? "Pausar" : "Reproducir");
+  $("player-play").title = M.sonando ? "Pausar" : "Reproducir";
   const fav = $("player-fav");
   fav.classList.toggle("activo", esFavorito(M.actual.id));
   fav.title = esFavorito(M.actual.id) ? "Quitar de favoritos" : "Agregar a favoritos";
